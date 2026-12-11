@@ -1,6 +1,6 @@
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 Widget livePanel(
   BuildContext context, {
@@ -8,7 +8,6 @@ Widget livePanel(
   required ThemeData theme,
   required DynamicItemModel item,
   required bool isDetail,
-  required double maxWidth,
   Function(List<String>, int)? callback,
 }) {
   DynamicLive2Model? live = item.modules.moduleDynamic!.major!.live;

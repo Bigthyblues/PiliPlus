@@ -1,4 +1,4 @@
-import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
@@ -6,9 +6,9 @@ import 'package:PiliPlus/models_new/sub/sub/list.dart';
 import 'package:PiliPlus/pages/subscription_detail/view.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SubItem extends StatelessWidget {
   final SubItemModel item;
@@ -19,42 +19,16 @@ class SubItem extends StatelessWidget {
     required this.cancelSub,
   });
 
+  void onLongPress() => imageSaveDialog(title: item.title, cover: item.cover);
+
   @override
   Widget build(BuildContext context) {
     String heroTag = Utils.makeHeroTag(item.id);
-    final type = switch (item.type) {
-      11 => '收藏夹',
-      21 => '合集',
-      _ => '其它(${item.type})',
-    };
-    void onLongPress() => imageSaveDialog(
-      title: item.title,
-      cover: item.cover,
-    );
+    final label = item.type2Label;
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-        onTap: () {
-          if (item.state == 1) {
-            SmartDialog.showToast('该$type已失效');
-            return;
-          }
-          if (item.type == 11) {
-            Get.toNamed(
-              '/favDetail',
-              parameters: {
-                'mediaId': item.id!.toString(),
-                'heroTag': heroTag,
-              },
-            );
-          } else {
-            SubDetailPage.toSubDetailPage(
-              item.id!,
-              heroTag: heroTag,
-              subInfo: item,
-            );
-          }
-        },
+        onTap: () => onPushSub(label, heroTag, item),
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
         child: Padding(
@@ -63,7 +37,7 @@ class SubItem extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AspectRatio(
-                aspectRatio: StyleString.aspectRatio,
+                aspectRatio: Style.aspectRatio,
                 child: LayoutBuilder(
                   builder: (context, boxConstraints) {
                     double maxWidth = boxConstraints.maxWidth;
@@ -82,7 +56,7 @@ class SubItem extends StatelessWidget {
                         PBadge(
                           right: 6,
                           top: 6,
-                          text: type,
+                          text: label,
                         ),
                       ],
                     );
@@ -153,6 +127,28 @@ class SubItem extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+Future<void>? onPushSub(String label, String heroTag, SubItemModel item) {
+  if (item.state == 1) {
+    SmartDialog.showToast('该$label已失效');
+    return null;
+  }
+  if (item.type == 11) {
+    return Get.toNamed(
+      '/favDetail',
+      parameters: {
+        'mediaId': item.id!.toString(),
+        'heroTag': heroTag,
+      },
+    );
+  } else {
+    return SubDetailPage.toSubDetailPage(
+      item.id!,
+      heroTag: heroTag,
+      subInfo: item,
     );
   }
 }

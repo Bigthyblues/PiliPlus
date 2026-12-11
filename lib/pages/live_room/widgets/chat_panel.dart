@@ -1,34 +1,33 @@
+import 'package:PiliPlus/common/widgets/badge.dart';
+import 'package:PiliPlus/common/widgets/flutter/live_list_view.dart';
 import 'package:PiliPlus/common/widgets/flutter/popup_menu.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/scroll_physics.dart'
+    show platformClampingPhysics;
 import 'package:PiliPlus/http/live.dart';
-import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/models_new/live/live_danmaku/danmaku_msg.dart';
 import 'package:PiliPlus/models_new/live/live_superchat/item.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
 import 'package:PiliPlus/pages/live_room/superchat/superchat_card.dart';
+import 'package:PiliPlus/pages/member/widget/medal_widget.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
-import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LiveRoomChatPanel extends StatelessWidget {
   const LiveRoomChatPanel({
     super.key,
-    required this.roomId,
     required this.liveRoomController,
     required this.isPP,
-    required this.onAtUser,
   });
 
-  final int roomId;
   final LiveRoomController liveRoomController;
   final bool isPP;
-  final ValueChanged<DanmakuMsg> onAtUser;
 
   bool get disableAutoScroll => liveRoomController.disableAutoScroll.value;
 
@@ -48,41 +47,70 @@ class LiveRoomChatPanel extends StatelessWidget {
     return Stack(
       children: [
         Obx(
-          () => ListView.separated(
+          () => LiveListView.separated(
             key: const PageStorageKey(LiveRoomChatPanel),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            // multiply by 2 to account for separators
+            initialIndex: liveRoomController.trimDmIndex * 2,
+            padding: const .symmetric(horizontal: 12),
             controller: liveRoomController.scrollController,
             separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemCount: liveRoomController.messages.length,
-            physics: const ClampingScrollPhysics(),
+            itemCount: liveRoomController.builtLength =
+                liveRoomController.messages.length,
+            physics: platformClampingPhysics,
             itemBuilder: (_, index) {
+              liveRoomController.chatSimpleIndex = index;
               final item = liveRoomController.messages[index];
               if (item is DanmakuMsg) {
+                WidgetSpan? medal;
+                if (item.medalInfo case final medalInfo?) {
+                  try {
+                    medal = WidgetSpan(
+                      child: Padding(
+                        padding: const .only(right: 4),
+                        child: MedalWidget.fromMedalInfo(
+                          medal: medalInfo,
+                          padding: MedalWidget.mediumPadding,
+                        ),
+                      ),
+                    );
+                  } catch (e, s) {
+                    if (kDebugMode) {
+                      Utils.reportError(e, s);
+                    }
+                  }
+                }
                 return Align(
                   alignment: Alignment.centerLeft,
                   child: Builder(
                     builder: (itemContext) {
                       return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
+                        padding: const .symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: bg,
-                          borderRadius: const BorderRadius.all(
-                            Radius.circular(14),
-                          ),
+                          borderRadius: const .all(.circular(14)),
                         ),
                         child: Text.rich(
                           TextSpan(
                             children: [
+                              if (item.extra.mid == liveRoomController.ruid)
+                                const WidgetSpan(
+                                  child: Padding(
+                                    padding: .only(right: 4),
+                                    child: PBadge(
+                                      text: '主播',
+                                      isStack: false,
+                                      type: .line_primary,
+                                    ),
+                                  ),
+                                ),
+                              ?medal,
                               TextSpan(
                                 text: '${item.name}: ',
                                 style: TextStyle(
                                   color: nameColor,
                                   fontSize: 14,
                                 ),
-                                recognizer: item.uid == 0
+                                recognizer: item.extra.mid == 0
                                     ? null
                                     : (NoDeadlineTapGestureRecognizer()
                                         ..onTapUp = (e) => _showMsgMenu(
@@ -119,7 +147,7 @@ class LiveRoomChatPanel extends StatelessWidget {
                   onReport: () => liveRoomController.reportSC(item),
                 );
               }
-              throw item.runtimeType;
+              return null;
             },
           ),
         ),
@@ -205,17 +233,10 @@ class LiveRoomChatPanel extends StatelessWidget {
                   right: 12,
                   bottom: 0,
                   child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      visualDensity: VisualDensity.comfortable,
-                    ),
-                    icon: const Icon(
-                      Icons.arrow_downward_rounded,
-                      size: 20,
-                    ),
+                    style: const ButtonStyle(visualDensity: .comfortable),
+                    icon: const Icon(Icons.arrow_downward_rounded, size: 20),
                     label: const Text('回到底部'),
-                    onPressed: () => liveRoomController
-                      ..disableAutoScroll.value = false
-                      ..jumpToBottom(),
+                    onPressed: liveRoomController.handleJumpToBottom,
                   ),
                 )
               : const SizedBox.shrink(),
@@ -227,14 +248,20 @@ class LiveRoomChatPanel extends StatelessWidget {
   InlineSpan _buildMsg(double devicePixelRatio, DanmakuMsg obj) {
     final uemote = obj.uemote;
     if (uemote != null) {
-      // "room_{{room_id}}_{{int}}" or "upower_[{{emote}}]"
-      final isUpower = uemote.isUpower;
+      // "room_{{room_id}}_{{int}}" , "upower_[{{emote}}]" , "official_{{int}}"
+      final double width, height;
+      if (uemote.isOfficial) {
+        width = uemote.width / devicePixelRatio;
+        height = uemote.height / devicePixelRatio;
+      } else {
+        width = height = 162.0 / devicePixelRatio;
+      }
       return WidgetSpan(
         child: NetworkImgLayer(
           src: uemote.url,
-          type: ImageType.emote,
-          width: isUpower ? uemote.width : uemote.width / devicePixelRatio,
-          height: isUpower ? uemote.height : uemote.height / devicePixelRatio,
+          type: .emote,
+          width: width,
+          height: height,
         ),
       );
     }
@@ -251,7 +278,7 @@ class LiveRoomChatPanel extends StatelessWidget {
             WidgetSpan(
               child: NetworkImgLayer(
                 src: emote.url,
-                type: ImageType.emote,
+                type: .emote,
                 width: emote.width,
                 height: emote.height,
               ),
@@ -292,7 +319,11 @@ class LiveRoomChatPanel extends StatelessWidget {
   ) {
     final dx = details.globalPosition.dx;
     final renderBox = itemContext.findRenderObject() as RenderBox;
-    final dy = renderBox.localToGlobal(renderBox.size.bottomLeft(.zero)).dy;
+    final dy =
+        details.globalPosition.dy -
+        details.localPosition.dy +
+        renderBox.size.height -
+        4; // padding
     final autoScroll =
         liveRoomController.autoScroll &&
         !liveRoomController.disableAutoScroll.value;
@@ -305,69 +336,52 @@ class LiveRoomChatPanel extends StatelessWidget {
       items: <PopupMenuEntry<Never>>[
         CustomPopupMenuItem(
           height: 38,
-          child: Text(
-            item.name,
-            style: const TextStyle(fontSize: 13),
-          ),
+          child: Text(item.name, style: const TextStyle(fontSize: 13)),
         ),
         const CustomPopupMenuDivider(height: 1),
         PopupMenuItem(
           height: 38,
           onTap: () => Utils.copyText(Utils.jsonEncoder.convert(item.toJson())),
-          child: const Text(
-            '复制弹幕信息',
-            style: TextStyle(fontSize: 13),
-          ),
+          child: const Text('复制弹幕信息', style: TextStyle(fontSize: 13)),
         ),
         PopupMenuItem(
           height: 38,
-          onTap: () => Get.toNamed('/member?mid=${item.uid}'),
-          child: const Text(
-            '去TA的个人空间',
-            style: TextStyle(fontSize: 13),
-          ),
+          onTap: () => Get.toNamed('/member?mid=${item.extra.mid}'),
+          child: const Text('去TA的个人空间', style: TextStyle(fontSize: 13)),
         ),
-        PopupMenuItem(
-          height: 38,
-          onTap: () => onAtUser(item),
-          child: const Text(
-            '@TA',
-            style: TextStyle(fontSize: 13),
+        if (liveRoomController.isMainLogin) ...[
+          PopupMenuItem(
+            height: 38,
+            onTap: () => liveRoomController.onAtUser(item),
+            child: const Text('@TA', style: TextStyle(fontSize: 13)),
           ),
-        ),
-        PopupMenuItem(
-          height: 38,
-          onTap: () async {
-            if (!Accounts.main.isLogin) return;
-            final res = await LiveHttp.liveShieldUser(
-              uid: item.uid,
-              roomid: roomId,
-              type: 1,
-            );
-            if (res.isSuccess) {
-              SmartDialog.showToast('屏蔽成功');
-            } else {
-              res.toast();
-            }
-          },
-          child: const Text(
-            '屏蔽发送者',
-            style: TextStyle(fontSize: 13),
+          PopupMenuItem(
+            height: 38,
+            onTap: () async {
+              final res = await LiveHttp.liveShieldUser(
+                uid: item.extra.mid,
+                roomid: liveRoomController.roomId,
+                type: 1,
+              );
+              if (res.isSuccess) {
+                SmartDialog.showToast('屏蔽成功');
+              } else {
+                res.toast();
+              }
+            },
+            child: const Text('屏蔽发送者', style: TextStyle(fontSize: 13)),
           ),
-        ),
-        PopupMenuItem(
-          height: 38,
-          onTap: () => HeaderControl.reportLiveDanmaku(
-            context,
-            roomId: roomId,
-            msg: item.text,
-            extra: item.extra,
+          PopupMenuItem(
+            height: 38,
+            onTap: () => HeaderControl.reportLiveDanmaku(
+              context,
+              roomId: liveRoomController.roomId,
+              msg: item.text,
+              extra: item.extra,
+            ),
+            child: const Text('举报选中弹幕', style: TextStyle(fontSize: 13)),
           ),
-          child: const Text(
-            '举报选中弹幕',
-            style: TextStyle(fontSize: 13),
-          ),
-        ),
+        ],
       ],
     ).whenComplete(() {
       if (autoScroll && context.mounted) {

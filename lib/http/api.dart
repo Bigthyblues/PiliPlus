@@ -25,6 +25,8 @@ abstract final class Api {
 
   static const String pugvUrl = '/pugv/player/web/playurl';
 
+  static const String ogvUrl = '/ogv/player/playview';
+
   static const String tvPlayUrl = '/x/tv/playurl';
 
   // 字幕
@@ -34,7 +36,7 @@ abstract final class Api {
   // 视频详情
   // 竖屏 https://api.bilibili.com/x/web-interface/view?aid=527403921
   // https://api.bilibili.com/x/web-interface/view/detail  获取视频超详细信息(web端)
-  static const String videoIntro = '/x/web-interface/view';
+  static const String videoIntro = '/x/web-interface/wbi/view';
   // 视频详情 超详细
   // https://api.bilibili.com/x/web-interface/view/detail?aid=527403921
 
@@ -261,8 +263,7 @@ abstract final class Api {
   static const String searchDefault = '/x/web-interface/wbi/search/default';
 
   // 搜索关键词
-  static const String searchSuggest =
-      'https://s.search.bilibili.com/main/suggest';
+  static const String searchSuggest = '/x/web-interface/suggest';
 
   // 分类搜索
   static const String searchByType = '/x/web-interface/wbi/search/type';
@@ -407,7 +408,7 @@ abstract final class Api {
   static const String favPgc = '/x/space/bangumi/follow/list';
 
   // 黑名单
-  static const String blackLst = '/x/relation/blacks';
+  static const String blackList = '/x/relation/blacks';
 
   // github 获取最新版
   static const String latestApp =
@@ -649,14 +650,9 @@ abstract final class Api {
   /// mid
   static const getMemberViewApi = '/x/space/upstat';
 
-  /// 查询某个专栏
-  /// mid
-  /// season_id
-  /// sort_reverse
-  /// page_num
-  /// page_size
-  static const getSeasonDetailApi =
-      '/x/polymer/web-space/seasons_archives_list';
+  static const seasonArchives = '/x/polymer/web-space/seasons_archives_list';
+
+  static const seriesArchives = '/x/series/archives';
 
   /// 获取未读动态数
   static const getUnreadDynamic = '/x/web-interface/dynamic/entrance';
@@ -815,6 +811,8 @@ abstract final class Api {
 
   static const String topicFeed = '/x/polymer/web-dynamic/v1/feed/topic';
 
+  static const String topicFold = '/x/topic/web/details/fold';
+
   static const String spaceOpus = '/x/polymer/web-dynamic/v1/opus/feed/space';
 
   static const String articleList = '/x/article/list/web/articles';
@@ -834,6 +832,10 @@ abstract final class Api {
       '${HttpString.tUrl}/link_setting/v1/link_setting/set_push_ss';
 
   static const String dynReserve = '/x/dynamic/feed/reserve/click';
+
+  static const String spaceReserve = '/x/space/reserve';
+
+  static const String spaceReserveCancel = '/x/space/reserve/cancel';
 
   static const String favPugv = '/pugv/app/web/favorite/page';
 
@@ -997,4 +999,52 @@ abstract final class Api {
       '/x/v2/reply/subject/interaction-status';
 
   static const String replySubjectModify = '/x/v2/reply/subject/modify';
+
+  static const String videoshot = '/x/player/videoshot';
+
+  static const String liveMedalWall =
+      '${HttpString.liveBaseUrl}/xlive/web-ucenter/user/MedalWall';
+
+  static const String memberGuard =
+      '${HttpString.liveBaseUrl}/xlive/app-ucenter/v1/guard/MainGuardCardAll';
+
+  static const String bubble = '/x/tribee/v1/dyn/all';
+
+  static const String sortFollowTag = '/x/relation/tags/update_sort';
+
+  static const String replyReport = '/x/v2/reply/report';
+
+  static const String dynReaction = '/x/polymer/web-dynamic/v1/detail/reaction';
+
+  static const String liveFeedback =
+      '${HttpString.liveBaseUrl}/xlive/app-interface/v2/index/feedback';
+
+  static const String liveMasterInfo =
+      '${HttpString.liveBaseUrl}/live_user/v1/Master/info';
+
+  static const String _liveTrace =
+      '${HttpString.liveTraceBaseUrl}/xlive/data-interface/v1/x25Kn';
+
+  static const String liveTraceE = '$_liveTrace/E';
+
+  static const String liveTraceX = '$_liveTrace/X';
+
+  static const String _fansMedal =
+      '${HttpString.liveBaseUrl}/xlive/app-ucenter/v1/fansMedal';
+
+  static const String fansMedalPanel = '$_fansMedal/panel';
+
+  static const String userMedalInfo = '$_fansMedal/user_medal_info';
+
+  static const String wearFansMedal = '$_fansMedal/wear';
+
+  static const String takeOffFansMedal = '$_fansMedal/take_off';
+
+  static const String delFansMedal = '$_fansMedal/web_room/del_medal';
+
+  static const String liveConfigPlugs =
+      '${HttpString.liveBaseUrl}/xlive/web-ucenter/v1/labs/ConfigPlugs';
+
+  static const String liveEditPlugs =
+      '${HttpString.liveBaseUrl}/xlive/web-ucenter/v1/labs/EditPlugs';
 }

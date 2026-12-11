@@ -7,8 +7,10 @@ import 'package:PiliPlus/models/model_avatar.dart';
 import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models_new/live/live_feed_index/watched_show.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/parse_bool.dart';
+import 'package:PiliPlus/utils/parse_int.dart';
+import 'package:PiliPlus/utils/parse_string.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:PiliPlus/utils/utils.dart';
 
 class DynamicsDataModel {
   bool? hasMore;
@@ -89,7 +91,7 @@ class DynamicsDataModel {
     }
 
     offset = json['offset'];
-    total = Utils.safeToInt(json['total']);
+    total = safeToInt(json['total']);
   }
 }
 
@@ -102,6 +104,8 @@ class DynamicItemModel {
   DynamicItemModel? orig;
   String? type;
   bool? visible;
+
+  late bool linkFolded = false;
 
   // opus
   Fallback? fallback;
@@ -169,6 +173,7 @@ class ItemModulesModel {
   List<ArticleContentModel>? moduleContent;
   ModuleBlocked? moduleBlocked;
   ModuleFold? moduleFold;
+  ModuleTribee? moduleTribee;
 
   static bool showDynDispute = Pref.showDynDispute;
   static bool showDynInteraction = Pref.showDynInteraction;
@@ -244,8 +249,41 @@ class ItemModulesModel {
               ? null
               : ModuleStatModel.fromJson(i['module_stat']);
           break;
+        case 'MODULE_TYPE_TRIBEE':
+          moduleTribee = i['module_tribee'] == null
+              ? null
+              : ModuleTribee.fromJson(i['module_tribee']);
+          break;
       }
     }
+  }
+}
+
+class ModuleTribee {
+  List<Tribee>? items;
+
+  ModuleTribee.fromJson(Map<String, dynamic> json) {
+    items = (json['items'] as List?)?.map((e) => Tribee.fromJson(e)).toList();
+  }
+}
+
+class Tribee {
+  String? tribeeId;
+  String? name;
+  String? suffix;
+  String? faceUrl;
+  String? jumpUrl;
+  String? dynCountText;
+  String? latestTimeText;
+
+  Tribee.fromJson(Map<String, dynamic> json) {
+    tribeeId = json['tribee_id'];
+    name = json['name'];
+    suffix = json['suffix'];
+    faceUrl = json['face_url'];
+    jumpUrl = json['jump_url'];
+    dynCountText = json['dyn_count_text'];
+    latestTimeText = json['latest_time_text'];
   }
 }
 
@@ -303,7 +341,7 @@ class ModuleCollection {
 
   ModuleCollection.fromJson(Map<String, dynamic> json) {
     count = json['count'];
-    id = Utils.safeToInt(json['id']);
+    id = safeToInt(json['id']);
     name = json['name'];
     title = json['title'];
   }
@@ -347,7 +385,7 @@ class ModuleBlocked {
 
   ModuleBlocked.fromJson(Map<String, dynamic> json) {
     bgImg = json['bg_img'] == null ? null : BgImg.fromJson(json['bg_img']);
-    blockedType = Utils.safeToInt(json['blocked_type']);
+    blockedType = safeToInt(json['blocked_type']);
     button = json['button'] == null ? null : Button.fromJson(json['button']);
     title = json['title'];
     hintMessage = json['hint_message'];
@@ -396,9 +434,21 @@ class Basic {
   int? commentType;
   String? ridStr;
 
+  ({int oid, int replyType})? get replyInfo {
+    if (commentIdStr != null && commentType != null) {
+      try {
+        return (
+          oid: int.parse(commentIdStr!),
+          replyType: commentType!,
+        );
+      } catch (_) {}
+    }
+    return null;
+  }
+
   Basic.fromJson(Map<String, dynamic> json) {
     commentIdStr = json['comment_id_str'];
-    commentType = Utils.safeToInt(json['comment_type']);
+    commentType = safeToInt(json['comment_type']);
     ridStr = json['rid_str'];
   }
 }
@@ -418,18 +468,21 @@ class ModuleAuthorModel extends Avatar {
       officialVerify ??= BaseOfficialVerify.fromJson(json['official']); // opus
     }
     pubAction = json['pub_action'];
-    pubTime = json['pub_time'];
-    pubTs = json['pub_ts'] == 0 ? null : Utils.safeToInt(json['pub_ts']);
+    pubTime = nonNullOrEmptyString(json['pub_time']);
+    if (safeToInt(json['pub_ts']) case final pubTs? when pubTs > 0) {
+      this.pubTs = pubTs;
+    }
     type = json['type'];
-    if (PendantAvatar.showDynDecorate) {
-      decorate = json['decorate'] == null
-          ? null
-          : Decorate.fromJson(json['decorate']);
+    if (PendantAvatar.showDecorate) {
+      final decorate = json['decorate'] ?? json['decoration_card'];
+      if (decorate != null) {
+        this.decorate = Decorate.fromJson(decorate);
+      }
     } else {
       pendant = null;
     }
     isTop = json['is_top'];
-    badgeText = _parseString(json['icon_badge']?['text']);
+    badgeText = nonNullOrEmptyString(json['icon_badge']?['text']);
   }
 }
 
@@ -459,7 +512,7 @@ class Fan {
 
   factory Fan.fromJson(Map<String, dynamic> json) => Fan(
     color: json["color"],
-    numStr: json["num_str"],
+    numStr: json["num_str"] ?? json['num_desc'],
   );
 }
 
@@ -522,7 +575,10 @@ class DynamicAddModel {
     upowerLottery = json['upower_lottery'] != null
         ? UpowerLottery.fromJson(json['upower_lottery'])
         : null;
-    common = json['common'] != null ? AddCommon.fromJson(json['common']) : null;
+    final common = json['common'];
+    if (common != null && common['sub_type'] != 'game') {
+      this.common = AddCommon.fromJson(common);
+    }
     match = json['match'] != null ? AddMatch.fromJson(json['match']) : null;
   }
 }
@@ -680,9 +736,11 @@ class Vote {
   String? title;
 
   Vote.fromJson(Map<String, dynamic> json) {
-    joinNum = Utils.safeToInt(json['join_num']);
-    voteId = Utils.safeToInt(json['vote_id']);
-    title = _parseString(json['title']) ?? _parseString(json['desc']);
+    joinNum = safeToInt(json['join_num']);
+    voteId = safeToInt(json['vote_id']);
+    title =
+        nonNullOrEmptyString(json['title']) ??
+        nonNullOrEmptyString(json['desc']);
   }
 }
 
@@ -735,10 +793,10 @@ class Reserve {
     desc1 = json['desc1'] == null ? null : Desc.fromJson(json['desc1']);
     desc2 = json['desc2'] == null ? null : Desc.fromJson(json['desc2']);
     desc3 = json['desc3'] == null ? null : Desc.fromJson(json['desc3']);
-    reserveTotal = Utils.safeToInt(json['reserve_total']);
-    rid = Utils.safeToInt(json['rid']);
-    state = Utils.safeToInt(json['state']);
-    state = Utils.safeToInt(json['state']);
+    reserveTotal = safeToInt(json['reserve_total']);
+    rid = safeToInt(json['rid']);
+    state = safeToInt(json['state']);
+    state = safeToInt(json['state']);
     title = json['title'];
   }
 }
@@ -760,11 +818,11 @@ class ReserveBtn {
   String? jumpUrl;
 
   ReserveBtn.fromJson(Map<String, dynamic> json) {
-    status = Utils.safeToInt(json['status']);
-    type = Utils.safeToInt(json['type']);
+    status = safeToInt(json['status']);
+    type = safeToInt(json['type']);
     checkText = json['check']?['text'] ?? '已预约';
     uncheckText = json['uncheck']?['text'] ?? '预约';
-    disable = Utils.safeToInt(json['uncheck']?['disable']);
+    disable = safeToInt(json['uncheck']?['disable']);
     jumpText = json['jump_style']?['text'];
     jumpUrl = json['jump_url'];
   }
@@ -867,6 +925,7 @@ class DynamicMajorModel {
   String? type;
   DynamicArchiveModel? courses;
   Common? common;
+  Common? upowerCommon;
   Music? music;
   ModuleBlocked? blocked;
   Medialist? medialist;
@@ -900,6 +959,9 @@ class DynamicMajorModel {
         ? null
         : DynamicArchiveModel.fromJson(json['courses']);
     common = json['common'] == null ? null : Common.fromJson(json['common']);
+    upowerCommon = json['upower_common'] == null
+        ? null
+        : Common.fromJson(json['upower_common']);
     music = json['music'] == null ? null : Music.fromJson(json['music']);
     blocked = json['blocked'] == null
         ? null
@@ -920,7 +982,7 @@ class Music {
   String? label;
 
   Music.fromJson(Map<String, dynamic> json) {
-    id = Utils.safeToInt(json['id']);
+    id = safeToInt(json['id']);
     cover = json['cover'];
     title = json['title'];
     label = json['label'];
@@ -1007,8 +1069,8 @@ class LivePlayInfo {
   });
 
   factory LivePlayInfo.fromJson(Map<String, dynamic> json) => LivePlayInfo(
-    roomId: Utils.safeToInt(json["room_id"]),
-    liveStatus: Utils.safeToInt(json["live_status"]),
+    roomId: safeToInt(json["room_id"]),
+    liveStatus: safeToInt(json["live_status"]),
     title: json["title"],
     cover: json["cover"],
     areaName: json["area_name"],
@@ -1028,7 +1090,7 @@ class DynamicTopicModel {
   String? name;
 
   DynamicTopicModel.fromJson(Map<String, dynamic> json) {
-    id = Utils.safeToInt(json['id']);
+    id = safeToInt(json['id']);
     name = json['name'];
   }
 }
@@ -1063,8 +1125,8 @@ class DynamicArchiveModel {
   int? seasonId;
 
   DynamicArchiveModel.fromJson(Map<String, dynamic> json) {
-    id = Utils.safeToInt(json['id']);
-    aid = Utils.safeToInt(json['aid']);
+    id = safeToInt(json['id']);
+    aid = safeToInt(json['aid']);
     badge = json['badge'] == null ? null : Badge.fromJson(json['badge']);
     bvid = json['bvid'] ?? json['epid'].toString() ?? ' ';
     cover = json['cover'];
@@ -1072,9 +1134,9 @@ class DynamicArchiveModel {
     jumpUrl = json['jump_url'];
     stat = json['stat'] != null ? Stat.fromJson(json['stat']) : null;
     title = json['title'];
-    type = Utils.safeToInt(json['type']);
-    epid = Utils.safeToInt(json['epid']);
-    seasonId = Utils.safeToInt(json['season_id']);
+    type = safeToInt(json['type']);
+    epid = safeToInt(json['epid']);
+    seasonId = safeToInt(json['season_id']);
   }
 }
 
@@ -1100,6 +1162,9 @@ class DynamicOpusModel {
   List<OpusPicModel>? pics;
   SummaryModel? summary;
   String? title;
+  bool? redirect;
+
+  static const redirectText = '全文';
 
   DynamicOpusModel.fromJson(Map<String, dynamic> json) {
     pics = (json['pics'] as List?)
@@ -1109,6 +1174,11 @@ class DynamicOpusModel {
         ? SummaryModel.fromJson(json['summary'])
         : null;
     title = json['title'];
+    if (json['fold_action'] case final List list when list.length == 1) {
+      if (list.first == redirectText) {
+        redirect = true;
+      }
+    }
   }
 }
 
@@ -1163,19 +1233,16 @@ class RichTextNodeItem {
 class Emoji {
   String? url;
   late num size;
+  String? jumpUrl;
 
   Emoji.fromJson(Map<String, dynamic> json) {
     url =
-        _parseString(json['webp_url']) ??
-        _parseString(json['gif_url']) ??
-        _parseString(json['icon_url']);
+        nonNullOrEmptyString(json['webp_url']) ??
+        nonNullOrEmptyString(json['gif_url']) ??
+        nonNullOrEmptyString(json['icon_url']);
     size = json['size'] ?? 1;
+    jumpUrl = json['jump_url'];
   }
-}
-
-String? _parseString(String? value) {
-  if (value == null || value.isEmpty) return null;
-  return value;
 }
 
 class DynamicNoneModel {
@@ -1217,8 +1284,8 @@ class OpusPicModel extends PicModel {
   num? size;
 
   OpusPicModel.fromJson(Map<String, dynamic> json) {
-    width = Utils.safeToInt(json['width']);
-    height = Utils.safeToInt(json['height']);
+    width = safeToInt(json['width']);
+    height = safeToInt(json['height']);
     src = json['src'];
     url = json['url'];
     liveUrl = json['live_url'];
@@ -1246,8 +1313,8 @@ class DynamicLiveModel {
       Map<String, dynamic> data = jsonDecode(json['content']);
       Map livePlayInfo = data['live_play_info'];
 
-      roomId = Utils.safeToInt(livePlayInfo['room_id']);
-      liveStatus = Utils.safeToInt(livePlayInfo['live_status']);
+      roomId = safeToInt(livePlayInfo['room_id']);
+      liveStatus = safeToInt(livePlayInfo['live_status']);
       cover = livePlayInfo['cover'];
       areaName = livePlayInfo['area_name'];
       title = livePlayInfo['title'];
@@ -1279,8 +1346,8 @@ class DynamicLive2Model {
     badge = json['badge'] == null ? null : Badge.fromJson(json['badge']);
     cover = json['cover'];
     descFirst = json['desc_first'];
-    id = Utils.safeToInt(json['id']);
-    liveState = Utils.safeToInt(json['live_state']);
+    id = safeToInt(json['id']);
+    liveState = safeToInt(json['live_state']);
     title = json['title'];
   }
 }
@@ -1293,7 +1360,7 @@ class ModuleTag {
   String? text;
 
   ModuleTag.fromJson(Map<String, dynamic> json) {
-    text = _parseString(json['text']);
+    text = nonNullOrEmptyString(json['text']);
   }
 }
 
@@ -1336,8 +1403,10 @@ class DynamicStat {
   bool? status;
 
   DynamicStat.fromJson(Map<String, dynamic> json) {
-    count = json['count'] == 0 ? null : Utils.safeToInt(json['count']);
-    status = json['status'];
+    if (safeToInt(json['count']) case final count? when count >= 0) {
+      this.count = count;
+    }
+    status = safeToBool(json['status'], () => 'STATE_LIKE');
   }
 }
 

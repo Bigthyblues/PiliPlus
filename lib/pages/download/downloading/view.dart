@@ -1,6 +1,8 @@
 import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
+import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart'
@@ -8,10 +10,10 @@ import 'package:PiliPlus/pages/common/multi_select/base.dart'
 import 'package:PiliPlus/pages/download/detail/widgets/item.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/grid.dart';
-import 'package:flutter/material.dart'
-    hide SliverGridDelegateWithMaxCrossAxisExtent;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart'
+    hide SliverGridDelegateWithMaxCrossAxisExtent;
 
 class DownloadingPage extends StatefulWidget {
   const DownloadingPage({super.key});
@@ -21,7 +23,7 @@ class DownloadingPage extends StatefulWidget {
 }
 
 class _DownloadingPageState extends State<DownloadingPage>
-    with BaseMultiSelectMixin<BiliDownloadEntryInfo> {
+    with BaseMultiSelectMixin<BiliDownloadEntryInfo>, GridMixin {
   final _downloadService = Get.find<DownloadService>();
   late final _waitDownloadQueue = _downloadService.waitDownloadQueue;
   @override
@@ -33,15 +35,14 @@ class _DownloadingPageState extends State<DownloadingPage>
   Widget build(BuildContext context) {
     return Obx(() {
       final enableMultiSelect = this.enableMultiSelect.value;
-      return PopScope(
+      return popScope(
         canPop: !enableMultiSelect,
         onPopInvokedWithResult: (didPop, result) {
           if (enableMultiSelect) {
             handleSelect();
           }
         },
-        child: Scaffold(
-          resizeToAvoidBottomInset: false,
+        child: SimpleScaffold(
           appBar: MultiSelectAppBarWidget(
             ctr: this,
             child: AppBar(
@@ -68,11 +69,7 @@ class _DownloadingPageState extends State<DownloadingPage>
                 sliver: Obx(() {
                   if (_waitDownloadQueue.isNotEmpty) {
                     return SliverGrid.builder(
-                      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                        mainAxisSpacing: 2,
-                        mainAxisExtent: 100,
-                        maxCrossAxisExtent: Grid.smallCardWidth * 2,
-                      ),
+                      gridDelegate: gridDelegate,
                       itemCount: _waitDownloadQueue.length,
                       itemBuilder: (context, index) {
                         final entry = _waitDownloadQueue[index];
@@ -108,7 +105,7 @@ class _DownloadingPageState extends State<DownloadingPage>
   void onRemove() {
     showConfirmDialog(
       context: context,
-      title: '确定删除选中视频？',
+      title: const Text('确定删除选中视频？'),
       onConfirm: () async {
         SmartDialog.showLoading();
         final allChecked = this.allChecked.toSet();

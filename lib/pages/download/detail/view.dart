@@ -2,21 +2,23 @@ import 'dart:async';
 
 import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
+import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart'
     show BaseMultiSelectMixin;
-import 'package:PiliPlus/pages/download/controller.dart';
 import 'package:PiliPlus/pages/download/detail/widgets/item.dart';
+import 'package:PiliPlus/pages/download/download/controller.dart';
+import 'package:PiliPlus/pages/download/download_action_mixin.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
-import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/storage.dart';
-import 'package:flutter/material.dart'
-    hide SliverGridDelegateWithMaxCrossAxisExtent;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart'
+    hide SliverGridDelegateWithMaxCrossAxisExtent;
 
 class DownloadDetailPage extends StatefulWidget {
   const DownloadDetailPage({
@@ -35,15 +37,25 @@ class DownloadDetailPage extends StatefulWidget {
 }
 
 class _DownloadDetailPageState extends State<DownloadDetailPage>
-    with BaseMultiSelectMixin<BiliDownloadEntryInfo> {
+    with
+        BaseMultiSelectMixin<BiliDownloadEntryInfo>,
+        GridMixin,
+        BaseDownloadActionMixin<DownloadDetailPage, BiliDownloadEntryInfo>,
+        CommonDownloadActionMixin<DownloadDetailPage> {
   StreamSubscription? _sub;
   final _downloadItems = RxList<BiliDownloadEntryInfo>();
-  final _controller = Get.find<DownloadPageController>();
-  final _downloadService = Get.find<DownloadService>();
+  final _controller = Get.find<DownloadController>();
+
   @override
   RxList<BiliDownloadEntryInfo> get list => _downloadItems;
   @override
   RxList<BiliDownloadEntryInfo> get state => _downloadItems;
+
+  @override
+  final downloadService = Get.find<DownloadService>();
+
+  @override
+  BaseMultiSelectMixin<BiliDownloadEntryInfo> get multiSelectCtr => this;
 
   @override
   void initState() {
@@ -54,7 +66,7 @@ class _DownloadDetailPageState extends State<DownloadDetailPage>
     });
   }
 
-  Future _closeSub() async {
+  Future<void> _closeSub() async {
     if (_sub != null) {
       await _sub?.cancel();
       _sub = null;
@@ -68,11 +80,14 @@ class _DownloadDetailPageState extends State<DownloadDetailPage>
   }
 
   void _loadList() {
-    final list =
-        _controller.pages
-            .firstWhereOrNull((e) => e.pageId == widget.pageId)
-            ?.entries
-          ?..sort((a, b) => a.sortKey.compareTo(b.sortKey));
+    List<BiliDownloadEntryInfo>? list;
+    for (final season in _controller.seasons) {
+      for (final page in season.pages) {
+        if (page.pageId == widget.pageId) {
+          list = page.entries..sort(downloadEntrySort);
+        }
+      }
+    }
     if (list != null) {
       _downloadItems.value = list;
     } else {
@@ -82,48 +97,19 @@ class _DownloadDetailPageState extends State<DownloadDetailPage>
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
     return Obx(() {
       final enableMultiSelect = this.enableMultiSelect.value;
-      return PopScope(
+      return popScope(
         canPop: !enableMultiSelect,
         onPopInvokedWithResult: (didPop, result) {
           if (enableMultiSelect) {
             handleSelect();
           }
         },
-        child: Scaffold(
-          resizeToAvoidBottomInset: false,
+        child: SimpleScaffold(
           appBar: MultiSelectAppBarWidget(
             ctr: this,
-            actions: [
-              TextButton(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                onPressed: () async {
-                  final allChecked = this.allChecked.toSet();
-                  handleSelect();
-                  final res = await Future.wait(
-                    allChecked.map(
-                      (e) => _downloadService.downloadDanmaku(
-                        entry: e,
-                        isUpdate: true,
-                      ),
-                    ),
-                  );
-                  if (res.every((e) => e)) {
-                    SmartDialog.showToast('更新成功');
-                  } else {
-                    SmartDialog.showToast('更新失败');
-                  }
-                },
-                child: Text(
-                  '更新',
-                  style: TextStyle(color: colorScheme.onSurface),
-                ),
-              ),
-            ],
+            actions: [updateBtn()],
             child: AppBar(
               title: Text(widget.title),
               actions: [
@@ -148,29 +134,25 @@ class _DownloadDetailPageState extends State<DownloadDetailPage>
                 sliver: Obx(() {
                   if (_downloadItems.isNotEmpty) {
                     return SliverGrid.builder(
-                      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                        mainAxisSpacing: 2,
-                        mainAxisExtent: 100,
-                        maxCrossAxisExtent: Grid.smallCardWidth * 2,
-                      ),
+                      gridDelegate: gridDelegate,
                       itemBuilder: (context, index) {
                         final entry = _downloadItems[index];
                         return DetailItem(
                           entry: entry,
                           progress: widget.progress,
-                          downloadService: _downloadService,
+                          downloadService: downloadService,
                           showTitle: false,
                           onDelete: () async {
                             if (_downloadItems.length == 1) {
                               await _closeSub();
-                              await _downloadService.deletePage(
+                              await downloadService.deletePage(
                                 pageDirPath: entry.pageDirPath,
                               );
                               if (mounted) {
                                 Get.back();
                               }
                             } else {
-                              _downloadService.deleteDownload(
+                              downloadService.deleteDownload(
                                 entry: entry,
                                 removeList: true,
                               );
@@ -197,26 +179,24 @@ class _DownloadDetailPageState extends State<DownloadDetailPage>
   void onRemove() {
     showConfirmDialog(
       context: context,
-      title: '确定删除选中视频？',
+      title: const Text('确定删除选中视频？'),
       onConfirm: () async {
         SmartDialog.showLoading();
-        final watchProgress = GStorage.watchProgress;
-        final allChecked = this.allChecked.toSet();
+        final allChecked = this.allChecked.toList();
         final isDeleteAll = allChecked.length == _downloadItems.length;
-        if (isDeleteAll) {
-          await _closeSub();
-        }
-        for (final entry in allChecked) {
-          await watchProgress.deleteAll(
+        await Future.wait([
+          if (isDeleteAll) _closeSub(),
+          GStorage.watchProgress.deleteAll(
             allChecked.map((e) => e.cid.toString()),
-          );
-          await _downloadService.deleteDownload(
-            entry: entry,
-            removeList: true,
-            refresh: false,
-          );
-        }
-        _downloadService.flagNotifier.refresh();
+          ),
+          for (final entry in allChecked)
+            downloadService.deleteDownload(
+              entry: entry,
+              removeList: true,
+              refresh: false,
+            ),
+        ]);
+        downloadService.flagNotifier.refresh();
         if (isDeleteAll) {
           SmartDialog.dismiss();
           if (mounted) {

@@ -1,27 +1,21 @@
-import 'package:PiliPlus/common/widgets/flutter/page/tabs.dart';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart';
+import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:flutter/material.dart' hide TabBarView;
-
-Widget videoTabBarView({
-  required List<Widget> children,
-  TabController? controller,
-}) => TabBarView<CustomHorizontalDragGestureRecognizer>(
-  controller: controller,
-  physics: const CustomTabBarViewScrollPhysics(parent: ClampingScrollPhysics()),
-  horizontalDragGestureRecognizer: CustomHorizontalDragGestureRecognizer.new,
-  children: children,
-);
+import 'package:material_ui/material_ui.dart';
 
 Widget tabBarView({
   required List<Widget> children,
   TabController? controller,
-}) => TabBarView<CustomHorizontalDragGestureRecognizer>(
-  physics: const CustomTabBarViewScrollPhysics(),
+  HitTestBehavior hitTestBehavior = .opaque,
+}) => TabBarView(
   controller: controller,
+  physics: tabBarScrollPhysics,
+  hitTestBehavior: hitTestBehavior,
   horizontalDragGestureRecognizer: CustomHorizontalDragGestureRecognizer.new,
   children: children,
 );
+
+SpringDescription kSpringDescription = _customSpringDescription();
 
 SpringDescription _customSpringDescription() {
   final List<double> springDescription = Pref.springDescription;
@@ -32,18 +26,18 @@ SpringDescription _customSpringDescription() {
   );
 }
 
-class CustomTabBarViewScrollPhysics extends ScrollPhysics {
-  const CustomTabBarViewScrollPhysics({super.parent});
+const tabBarScrollPhysics = _TabBarViewScrollPhysics();
+
+class _TabBarViewScrollPhysics extends ClampingScrollPhysics {
+  const _TabBarViewScrollPhysics({super.parent});
 
   @override
-  CustomTabBarViewScrollPhysics applyTo(ScrollPhysics? ancestor) {
-    return CustomTabBarViewScrollPhysics(parent: buildParent(ancestor));
+  _TabBarViewScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _TabBarViewScrollPhysics(parent: buildParent(ancestor));
   }
 
-  static final _springDescription = _customSpringDescription();
-
   @override
-  SpringDescription get spring => _springDescription;
+  SpringDescription get spring => kSpringDescription;
 }
 
 mixin ReloadMixin {
@@ -80,5 +74,51 @@ class ReloadScrollPhysics extends AlwaysScrollableScrollPhysics {
       isScrolling: isScrolling,
       velocity: velocity,
     );
+  }
+}
+
+final platformClampingPhysics = PlatformUtils.isDarwin
+    ? const BouncingScrollPhysicsExt()
+    : const ClampingScrollPhysics();
+
+final platformAlwaysClampingPhysics = PlatformUtils.isDarwin
+    ? const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysicsExt())
+    : const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics());
+
+class BouncingScrollPhysicsExt extends BouncingScrollPhysics
+    with ClampingBoundaryMixin {
+  const BouncingScrollPhysicsExt({super.parent});
+
+  @override
+  BouncingScrollPhysicsExt applyTo(ScrollPhysics? ancestor) {
+    return BouncingScrollPhysicsExt(parent: buildParent(ancestor));
+  }
+}
+
+/// [ClampingScrollPhysics.applyBoundaryConditions]
+mixin ClampingBoundaryMixin on ScrollPhysics {
+  @override
+  double applyBoundaryConditions(ScrollMetrics position, double value) {
+    if (value < position.pixels &&
+        position.pixels <= position.minScrollExtent) {
+      // Underscroll.
+      return value - position.pixels;
+    }
+    if (position.maxScrollExtent <= position.pixels &&
+        position.pixels < value) {
+      // Overscroll.
+      return value - position.pixels;
+    }
+    if (value < position.minScrollExtent &&
+        position.minScrollExtent < position.pixels) {
+      // Hit top edge.
+      return value - position.minScrollExtent;
+    }
+    if (position.pixels < position.maxScrollExtent &&
+        position.maxScrollExtent < value) {
+      // Hit bottom edge.
+      return value - position.maxScrollExtent;
+    }
+    return 0.0;
   }
 }

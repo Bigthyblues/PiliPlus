@@ -1,92 +1,78 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:io' show Platform;
 
-import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:PiliPlus/utils/utils.dart';
-import 'package:auto_orientation/auto_orientation.dart';
-import 'package:flutter/services.dart';
+import 'package:PiliPlus/utils/desktop/window_controller.dart';
+import 'package:PiliPlus/utils/device_utils.dart';
+import 'package:flutter/services.dart'
+    show SystemChrome, SystemUiOverlay, DeviceOrientation;
 
 bool _isDesktopFullScreen = false;
 
-@pragma('vm:notify-debugger-on-exception')
-Future<void> enterDesktopFullscreen({bool inAppFullScreen = false}) async {
+void enterDesktopFullScreen({bool inAppFullScreen = false}) {
   if (!inAppFullScreen && !_isDesktopFullScreen) {
-    _isDesktopFullScreen = true;
-    try {
-      await const MethodChannel(
-        'com.alexmercerind/media_kit_video',
-      ).invokeMethod('Utils.EnterNativeFullscreen');
-    } catch (_) {}
+    WindowController.instance.window?.isFullScreen = _isDesktopFullScreen =
+        true;
   }
 }
 
-@pragma('vm:notify-debugger-on-exception')
-Future<void> exitDesktopFullscreen() async {
+void exitDesktopFullScreen() {
   if (_isDesktopFullScreen) {
-    _isDesktopFullScreen = false;
-    try {
-      await const MethodChannel(
-        'com.alexmercerind/media_kit_video',
-      ).invokeMethod('Utils.ExitNativeFullscreen');
-    } catch (_) {}
+    WindowController.instance.window?.isFullScreen = _isDesktopFullScreen =
+        false;
   }
 }
 
-//横屏
-@pragma('vm:notify-debugger-on-exception')
-Future<void> landscape() async {
-  try {
-    await AutoOrientation.landscapeAutoMode(forceSensor: true);
-  } catch (_) {}
-}
+List<DeviceOrientation>? _lastOrientation;
+Future<void>? _setPreferredOrientations(List<DeviceOrientation> orientations) {
+  if (DeviceUtils.isChromeOS) return null;
 
-//竖屏
-Future<void> verticalScreenForTwoSeconds() async {
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  await autoScreen();
-}
-
-//全向
-bool allowRotateScreen = Pref.allowRotateScreen;
-Future<void> autoScreen() async {
-  if (PlatformUtils.isMobile && allowRotateScreen) {
-    await SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      // DeviceOrientation.portraitDown,
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
+  if (_lastOrientation == orientations) {
+    return null;
   }
+  _lastOrientation = orientations;
+  return SystemChrome.setPreferredOrientations(orientations);
 }
 
-Future<void> fullAutoModeForceSensor() {
-  return AutoOrientation.fullAutoMode(forceSensor: true);
+Future<void>? portraitUpMode() {
+  return _setPreferredOrientations(const [.portraitUp]);
 }
 
-bool _showStatusBar = true;
-Future<void> hideStatusBar() async {
-  if (!_showStatusBar) {
-    return;
+Future<void>? portraitDownMode() {
+  return _setPreferredOrientations(const [.portraitDown]);
+}
+
+Future<void>? landscapeLeftMode() {
+  return _setPreferredOrientations(const [.landscapeLeft]);
+}
+
+Future<void>? landscapeRightMode() {
+  return _setPreferredOrientations(const [.landscapeRight]);
+}
+
+Future<void>? fullMode() {
+  return _setPreferredOrientations(
+    const [.portraitUp, .portraitDown, .landscapeLeft, .landscapeRight],
+  );
+}
+
+bool _showSystemBar = true;
+bool get showSystemBar_ => _showSystemBar;
+Future<void>? hideSystemBar() {
+  if (!_showSystemBar) {
+    return null;
   }
-  _showStatusBar = false;
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  _showSystemBar = false;
+  return SystemChrome.setEnabledSystemUIMode(.immersiveSticky);
 }
 
 //退出全屏显示
-Future<void> showStatusBar() async {
-  if (_showStatusBar) {
-    return;
+Future<void>? showSystemBar() {
+  if (_showSystemBar) {
+    return null;
   }
-  _showStatusBar = true;
-  SystemUiMode mode;
-  if (Platform.isAndroid && (await Utils.sdkInt < 29)) {
-    mode = SystemUiMode.manual;
-  } else {
-    mode = SystemUiMode.edgeToEdge;
-  }
-  await SystemChrome.setEnabledSystemUIMode(
-    mode,
+  _showSystemBar = true;
+  return SystemChrome.setEnabledSystemUIMode(
+    Platform.isAndroid && DeviceUtils.sdkInt < 29 ? .manual : .edgeToEdge,
     overlays: SystemUiOverlay.values,
   );
 }

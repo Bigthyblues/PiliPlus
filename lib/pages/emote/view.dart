@@ -1,17 +1,18 @@
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
-import 'package:PiliPlus/common/widgets/custom_tooltip.dart';
+import 'package:PiliPlus/common/widgets/emote_tooltip.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
-import 'package:PiliPlus/common/widgets/scroll_physics.dart';
+import 'package:PiliPlus/common/widgets/scroll_physics.dart'
+    show tabBarView, platformClampingPhysics;
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/models_new/emote/emote.dart';
 import 'package:PiliPlus/models_new/emote/package.dart';
 import 'package:PiliPlus/pages/emote/controller.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
-import 'package:PiliPlus/utils/utils.dart';
-import 'package:flutter/material.dart';
+import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class EmotePanel extends StatefulWidget {
   final Function(Emote emote, double? width, double? height) onChoose;
@@ -44,13 +45,8 @@ class _EmotePanelState extends State<EmotePanel>
     ThemeData theme,
     LoadingState<List<Package>?> loadingState,
   ) {
-    late final color = ElevationOverlay.colorWithOverlay(
-      theme.colorScheme.surface,
-      theme.hoverColor,
-      Get.currentRoute.startsWith('/whisperDetail') ? 8 : 2,
-    );
     return switch (loadingState) {
-      Loading() => loadingWidget,
+      Loading() => m3eLoading,
       Success(:final response) =>
         response != null && response.isNotEmpty
             ? Column(
@@ -68,7 +64,7 @@ class _EmotePanelState extends State<EmotePanel>
                           final size = flag ? 40.0 : 60.0;
                           final isTextEmote = e.type == 4;
                           return GridView.builder(
-                            physics: const ClampingScrollPhysics(),
+                            physics: platformClampingPhysics,
                             padding: const EdgeInsets.only(
                               left: 12,
                               right: 12,
@@ -103,42 +99,13 @@ class _EmotePanelState extends State<EmotePanel>
                                       ),
                               );
                               if (!isTextEmote) {
-                                child = CustomTooltip(
-                                  indicator: () => Triangle(
-                                    color: color,
-                                    size: const Size(14, 8),
-                                  ),
-                                  overlayWidget: () => Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: color,
-                                      borderRadius: const BorderRadius.all(
-                                        Radius.circular(8),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      spacing: 4,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        NetworkImgLayer(
-                                          src: item.url,
-                                          width: 65,
-                                          height: 65,
-                                          type: ImageType.emote,
-                                          fit: BoxFit.contain,
-                                        ),
-                                        Text(
-                                          item.meta?.alias ??
-                                              item.text?.substring(
-                                                1,
-                                                item.text!.length - 1,
-                                              ) ??
-                                              '',
-                                          style: const TextStyle(fontSize: 12),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                child = emoteTooltipBuilder(
+                                  enable: true,
+                                  size: 70,
+                                  colorScheme: theme.colorScheme,
+                                  url: item.url,
+                                  emote: item.text,
+                                  triggerMode: kTriggerMode,
                                   child: child,
                                 );
                               }
@@ -182,35 +149,32 @@ class _EmotePanelState extends State<EmotePanel>
                             '/webview',
                             parameters: {
                               'url':
-                                  'https://www.bilibili.com/h5/mall/emoji-package/home?navhide=1&${Utils.themeUrl(theme.colorScheme.isDark)}',
+                                  'https://www.bilibili.com/h5/mall/emoji-package/home?navhide=1&${ThemeUtils.themeUrl(theme.isDark)}',
                             },
                           ),
                           icon: const Icon(Icons.settings),
                         ),
                       ),
                       Expanded(
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: TabBar(
-                            controller: _emotePanelController.tabController,
-                            padding: const EdgeInsets.only(right: 60),
-                            dividerColor: Colors.transparent,
-                            dividerHeight: 0,
-                            isScrollable: true,
-                            tabs: response
-                                .map(
-                                  (e) => Padding(
-                                    padding: const EdgeInsets.all(8),
-                                    child: NetworkImgLayer(
-                                      width: 24,
-                                      height: 24,
-                                      type: ImageType.emote,
-                                      src: e.url,
-                                    ),
+                        child: TabBar(
+                          controller: _emotePanelController.tabController,
+                          padding: const EdgeInsets.only(right: 60),
+                          dividerColor: Colors.transparent,
+                          dividerHeight: 0,
+                          isScrollable: true,
+                          tabs: response
+                              .map(
+                                (e) => Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: NetworkImgLayer(
+                                    width: 24,
+                                    height: 24,
+                                    type: ImageType.emote,
+                                    src: e.url,
                                   ),
-                                )
-                                .toList(),
-                          ),
+                                ),
+                              )
+                              .toList(),
                         ),
                       ),
                     ],

@@ -11,7 +11,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:crypto/crypto.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive.dart';
 
 abstract final class WbiSign {
   static Box get _localCache => GStorage.localCache;
@@ -55,8 +55,7 @@ abstract final class WbiSign {
 
   // 对 imgKey 和 subKey 进行字符顺序打乱编码
   static String getMixinKey(String orig) {
-    final codeUnits = orig.codeUnits;
-    return String.fromCharCodes(_mixinKeyEncTab.map((i) => codeUnits[i]));
+    return String.fromCharCodes(_mixinKeyEncTab.map(orig.codeUnitAt));
   }
 
   // 为请求参数进行 wbi 签名

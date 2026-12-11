@@ -1,5 +1,5 @@
-import 'package:PiliPlus/common/constants.dart';
-import 'package:flutter/material.dart';
+import 'package:PiliPlus/common/style.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ColorPalette extends StatelessWidget {
   final ColorScheme colorScheme;
@@ -62,7 +62,7 @@ class ColorPalette extends StatelessWidget {
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: colorScheme.onInverseSurface,
-          borderRadius: StyleString.mdRadius,
+          borderRadius: Style.mdRadius,
         ),
         child: child,
       );

@@ -12,7 +12,14 @@ include: package:flutter_lints/flutter.yaml
 analyzer:
   exclude:
     - lib/grpc/bilibili/**
-    # - lib/grpc/google/**
+    - lib/**/*.g.dart
+    - android/**
+    - ios/**
+    - linux/**
+    - macos/**
+    - windows/**
+    - web/**
+    - build/**
     # - lib/common/widgets/flutter/**
 
 formatter:
@@ -65,12 +72,19 @@ linter:
     - unnecessary_lambdas
     - use_is_even_rather_than_modulo
     - unnecessary_async
-    - unnecessary_await_in_return
+    # Deprecated https://dart.dev/tools/linter-rules/unnecessary_await_in_return
+    # - unnecessary_await_in_return
     - unnecessary_getters_setters
     - prefer_const_literals_to_create_immutables
     - no_literal_bool_comparisons
     - use_truncating_division
     - use_string_buffers
     - unnecessary_statements
+    - unnecessary_nullable_for_final_variable_declarations
+    - tighten_type_of_initializing_formals
+    - prefer_void_to_null
+    - prefer_spread_collections
+    - unnecessary_to_list_in_spreads
+    - prefer_for_elements_to_map_fromIterable
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options

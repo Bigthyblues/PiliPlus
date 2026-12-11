@@ -1,14 +1,15 @@
 import 'package:PiliPlus/common/skeleton/video_card_h.dart';
-import 'package:PiliPlus/common/widgets/custom_sliver_persistent_header_delegate.dart';
+import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/sliver/sliver_pinned_header.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/space/space_fav/data.dart';
 import 'package:PiliPlus/pages/member_favorite/controller.dart';
 import 'package:PiliPlus/pages/member_favorite/widget/item.dart';
 import 'package:PiliPlus/utils/grid.dart';
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MemberFavorite extends StatefulWidget {
   const MemberFavorite({
@@ -45,6 +46,7 @@ class _MemberFavoriteState extends State<MemberFavorite>
     super.build(context);
     final theme = Theme.of(context);
     return refreshIndicator(
+      isClampingScrollPhysics: true,
       onRefresh: _controller.onRefresh,
       child: CustomScrollView(
         physics: _FavScrollPhysics(controller: _controller),
@@ -69,10 +71,12 @@ class _MemberFavoriteState extends State<MemberFavorite>
     return switch (loadingState) {
       Loading() => SliverPadding(
         padding: const EdgeInsets.only(top: 7),
-        sliver: SliverGrid.builder(
-          gridDelegate: Grid.videoCardHDelegate(context),
-          itemBuilder: (context, index) => const VideoCardHSkeleton(),
-          itemCount: 10,
+        sliver: SliverGrid(
+          gridDelegate: gridDelegate,
+          delegate: const SliverSingleChildDelegate(
+            count: 10,
+            child: VideoCardHSkeleton(),
+          ),
         ),
       ),
       Success(:final response) =>
@@ -109,56 +113,51 @@ class _MemberFavoriteState extends State<MemberFavorite>
   }) {
     return SliverMainAxisGroup(
       slivers: [
-        SliverPersistentHeader(
-          pinned: true,
-          delegate: CustomSliverPersistentHeaderDelegate(
-            child: Material(
-              color: theme.colorScheme.surface,
-              child: Builder(
-                builder: (context) {
-                  return InkWell(
-                    onTap: () {
-                      _controller.setExpand(isFav);
-                      (context as Element).markNeedsBuild();
-                      data.refresh();
-                      if (!isEnd.value) {
-                        isEnd.refresh();
-                      }
-                    },
-                    child: Container(
-                      height: 45,
-                      alignment: .centerLeft,
-                      padding: const .only(left: 12),
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            WidgetSpan(
-                              alignment: .middle,
-                              child: Icon(
-                                _controller.isExpand(isFav)
-                                    ? Icons.expand_less
-                                    : Icons.expand_more,
-                                color: theme.colorScheme.outline,
-                              ),
+        SliverPinnedHeader(
+          child: Material(
+            color: theme.colorScheme.surface,
+            child: Builder(
+              builder: (context) {
+                return InkWell(
+                  onTap: () {
+                    _controller.setExpand(isFav);
+                    (context as Element).markNeedsBuild();
+                    data.refresh();
+                    if (!isEnd.value) {
+                      isEnd.refresh();
+                    }
+                  },
+                  child: Padding(
+                    padding: const .symmetric(horizontal: 12, vertical: 10),
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          WidgetSpan(
+                            alignment: .middle,
+                            child: Icon(
+                              _controller.isExpand(isFav)
+                                  ? Icons.expand_less
+                                  : Icons.expand_more,
+                              color: theme.colorScheme.outline,
                             ),
-                            TextSpan(
-                              text: ' ${data.value.name}',
-                              style: const TextStyle(fontSize: 14),
+                          ),
+                          TextSpan(
+                            text: ' ${data.value.name}',
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                          TextSpan(
+                            text: ' ${data.value.mediaListResponse?.count}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: theme.colorScheme.outline,
                             ),
-                            TextSpan(
-                              text: ' ${data.value.mediaListResponse?.count}',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: theme.colorScheme.outline,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -174,7 +173,7 @@ class _MemberFavoriteState extends State<MemberFavorite>
               itemBuilder: (context, index) {
                 final item = list[index];
                 return SizedBox(
-                  height: 98,
+                  height: 110,
                   child: MemberFavItem(
                     item: item,
                     onDelete: (isDeleted) {

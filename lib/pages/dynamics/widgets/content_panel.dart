@@ -1,12 +1,19 @@
 // 内容
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
-import 'package:PiliPlus/common/widgets/flutter/text/text.dart' as custom_text;
-import 'package:PiliPlus/common/widgets/image/custom_grid_view.dart';
+import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/image_grid/image_grid_view.dart';
+import 'package:PiliPlus/common/widgets/selection_text.dart';
+import 'package:PiliPlus/common/widgets/text_more/text_more.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/rich_node_panel.dart';
+import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/extension/selectable_region_ext.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
-import 'package:flutter/material.dart';
+import 'package:collection/collection.dart' show IterableExtension;
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+
+part 'package:PiliPlus/common/widgets/context_menu/dyn_menu_helper.dart';
 
 Widget content(
   BuildContext context, {
@@ -15,19 +22,19 @@ Widget content(
   required DynamicItemModel item,
   required bool isSave,
   required bool isDetail,
-  required double maxWidth,
 }) {
-  if (floor == 1) {
-    maxWidth -= 24;
-  }
   TextSpan? richNodes = richNode(
     context,
     theme: theme,
+    floor: floor,
+    isDetail: isDetail,
+    isSave: isSave,
     item: item,
-    maxWidth: maxWidth,
   );
   final moduleDynamic = item.modules.moduleDynamic;
   final pics = moduleDynamic?.major?.opus?.pics;
+  final text =
+      moduleDynamic?.desc?.text ?? moduleDynamic?.major?.opus?.summary?.text;
   return Padding(
     padding: floor == 1
         ? const EdgeInsets.fromLTRB(12, 0, 12, 6)
@@ -73,15 +80,20 @@ Widget content(
           ),
         if (richNodes != null)
           isDetail && floor == 1
-              ? SelectableText.rich(
+              ? SelectionText.rich(
                   richNodes,
                   style: isSave
                       ? const TextStyle(fontSize: 15)
                       : const TextStyle(fontSize: 16),
-                  contextMenuBuilder: (_, state) =>
-                      _contextMenuBuilder(state, moduleDynamic),
+                  contextMenuBuilder: text == null || text.isEmpty
+                      ? null
+                      : (_, state) => dynTextMenuBuilder(
+                          state,
+                          text,
+                          item.modules.moduleDynamic,
+                        ),
                 )
-              : custom_text.Text.rich(
+              : TextMore.rich(
                   style: floor == 1
                       ? const TextStyle(fontSize: 15)
                       : const TextStyle(fontSize: 14),
@@ -91,8 +103,8 @@ Widget content(
                   primary: theme.colorScheme.primary,
                 ),
         if (pics != null && pics.isNotEmpty)
-          CustomGridView(
-            maxWidth: maxWidth,
+          ImageGridView(
+            fullScreen: true,
             picArr: pics
                 .map(
                   (item) => ImageModel(
@@ -103,43 +115,8 @@ Widget content(
                   ),
                 )
                 .toList(),
-            fullScreen: true,
           ),
       ],
-    ),
-  );
-}
-
-Widget _contextMenuBuilder(
-  EditableTextState state,
-  ModuleDynamicModel? moduleDynamic,
-) {
-  return AdaptiveTextSelectionToolbar.buttonItems(
-    buttonItems: state.contextMenuButtonItems
-      ..add(
-        ContextMenuButtonItem(
-          label: '文本',
-          onPressed: () => _onCopyText(moduleDynamic),
-        ),
-      ),
-    anchors: state.contextMenuAnchors,
-  );
-}
-
-void _onCopyText(ModuleDynamicModel? moduleDynamic) {
-  final text =
-      moduleDynamic?.desc?.text ?? moduleDynamic?.major?.opus?.summary?.text;
-  if (text == null || text.isEmpty) return;
-  showDialog(
-    context: Get.context!,
-    builder: (context) => Dialog(
-      child: Padding(
-        padding: const .symmetric(horizontal: 20, vertical: 16),
-        child: SelectableText(
-          text,
-          style: const TextStyle(fontSize: 15, height: 1.7),
-        ),
-      ),
     ),
   );
 }

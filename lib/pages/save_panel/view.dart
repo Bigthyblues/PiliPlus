@@ -1,7 +1,6 @@
-import 'dart:typed_data';
-import 'dart:ui';
-
+import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
@@ -15,18 +14,18 @@ import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/reply_item_grpc.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
-import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/share_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart' show DateFormat;
+import 'package:material_ui/material_ui.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -86,143 +85,150 @@ class _SavePanelState extends State<SavePanel> {
   @override
   void initState() {
     super.initState();
-    if (_item case final ReplyInfo reply) {
-      itemType = '评论';
-      final currentRoute = Get.currentRoute;
-      late final hasRoot = reply.hasRoot();
+    if (_item case final ReplyInfo i) {
+      _parseReply(i);
+    } else if (_item case final DynamicItemModel i) {
+      uri = _parseDyn(i);
+      if (kDebugMode) debugPrint(uri);
+    } else if (_item case final Iterable<ReplyInfo> i) {
+      _parseReply(i.first);
+    }
+  }
 
-      if (currentRoute.startsWith('/video')) {
-        final rootId = hasRoot ? reply.root : reply.id;
+  static String _reply2Uri(
+    ReplyInfo reply,
+    bool hasRoot, [
+    String? enterUri,
+  ]) {
+    var uri =
+        'bilibili://comment/detail/${reply.type}/${reply.oid}/${hasRoot ? reply.root : reply.id}/';
+    final parameters = [
+      if (hasRoot) 'anchor=${reply.id}',
+      if (enterUri != null) 'enterUri=$enterUri',
+    ];
+    if (parameters.isNotEmpty) uri += '?${parameters.join("&")}';
+    return uri;
+  }
 
+  void _parseReply(ReplyInfo reply) {
+    itemType = '评论';
+    final currentRoute = Get.currentRoute;
+    late final hasRoot = reply.hasRoot();
+
+    if (currentRoute == '/videoV') {
+      final rootId = hasRoot ? reply.root : reply.id;
+
+      uri =
+          'https://www.bilibili.com/video/av${reply.oid}?comment_on=1&comment_root_id=$rootId${hasRoot ? '&comment_secondary_id=${reply.id}' : ''}';
+      try {
+        final heroTag = Get.arguments['heroTag'];
+        final videoType = Get.arguments['videoType'];
+        if (videoType == VideoType.pgc || videoType == VideoType.pugv) {
+          final ctr = Get.find<PgcIntroController>(tag: heroTag);
+          final pgcItem = ctr.pgcItem;
+          final cid = ctr.cid.value;
+          final episode = ctr.findEpisode(cid);
+          cover = episode.cover;
+          title =
+              episode.shareCopy ??
+              '${pgcItem.title} ${episode.showTitle ?? episode.longTitle ?? ''}';
+          pubdate = episode.pubTime;
+          uname = pgcItem.upInfo?.uname;
+
+          uri = _reply2Uri(
+            reply,
+            hasRoot,
+            'bilibili://pgc/season/ep/${ctr.epId}',
+          );
+        } else {
+          final ctr = Get.find<UgcIntroController>(tag: heroTag);
+          final videoDetail = ctr.videoDetail.value;
+          cover = videoDetail.pic;
+          title = videoDetail.title;
+          pubdate = videoDetail.pubdate;
+          uname = videoDetail.owner?.name;
+
+          final cid = ctr.cid.value;
+          final part =
+              ctr.videoDetail.value.pages?.indexWhere((i) => i.cid == cid) ??
+              -1;
+          if (part > 0) uri += '&p=${part + 1}';
+        }
+      } catch (_) {}
+    } else if (currentRoute.startsWith('/dynamicDetail')) {
+      DynamicItemModel? dynItem;
+      try {
+        dynItem = Get.arguments['item'] as DynamicItemModel;
+        uname = dynItem.modules.moduleAuthor?.name;
+      } catch (_) {}
+      final type = reply.type;
+      if (type == .ONE) {
         uri =
-            'https://www.bilibili.com/video/av${reply.oid}?comment_on=1&comment_root_id=$rootId${hasRoot ? '&comment_secondary_id=${reply.id}' : ''}';
-        try {
-          final heroTag = Get.arguments['heroTag'];
-          final videoType = Get.arguments['videoType'];
-          if (videoType == VideoType.pgc || videoType == VideoType.pugv) {
-            final ctr = Get.find<PgcIntroController>(tag: heroTag);
-            final pgcItem = ctr.pgcItem;
-            final cid = ctr.cid.value;
-            final episode = pgcItem.episodes!.firstWhere(
-              (e) => e.cid == cid,
-            );
-            cover = episode.cover;
-            title =
-                episode.shareCopy ??
-                '${pgcItem.title} ${episode.showTitle ?? episode.longTitle ?? ''}';
-            pubdate = episode.pubTime;
-            uname = pgcItem.upInfo?.uname;
-
-            final oid = reply.oid;
-            final type = reply.type.toInt();
-            final anchor = hasRoot ? 'anchor=${reply.id}&' : '';
-            uri =
-                'bilibili://comment/detail/$type/$oid/$rootId/?${anchor}enterUri=bilibili://pgc/season/ep/${ctr.epId}';
-          } else {
-            final ctr = Get.find<UgcIntroController>(tag: heroTag);
-            final videoDetail = ctr.videoDetail.value;
-            cover = videoDetail.pic;
-            title = videoDetail.title;
-            pubdate = videoDetail.pubdate;
-            uname = videoDetail.owner?.name;
-
-            final cid = ctr.cid.value;
-            final part =
-                ctr.videoDetail.value.pages?.indexWhere((i) => i.cid == cid) ??
-                -1;
-            if (part > 0) uri += '&p=${part + 1}';
-          }
-        } catch (_) {}
-      } else if (currentRoute.startsWith('/dynamicDetail')) {
-        DynamicItemModel? dynItem;
-        try {
-          dynItem = Get.arguments['item'] as DynamicItemModel;
-          uname = dynItem.modules.moduleAuthor?.name;
-        } catch (_) {}
+            'https://www.bilibili.com/video/av${reply.oid}?comment_on=1&comment_root_id=${hasRoot ? reply.root : reply.id}${hasRoot ? '&comment_secondary_id=${reply.id}' : ''}';
+      } else {
+        uri = _reply2Uri(
+          reply,
+          hasRoot,
+          dynItem == null ? null : _parseDyn(dynItem),
+        );
+      }
+    } else if (currentRoute.startsWith('/Scaffold')) {
+      try {
         final type = reply.type.toInt();
-        final oid = reply.oid;
+        final oid = Get.arguments['oid'] ?? reply.oid;
         final rootId = hasRoot ? reply.root : reply.id;
-
         if (type == 1) {
           uri =
               'https://www.bilibili.com/video/av$oid?comment_on=1&comment_root_id=$rootId${hasRoot ? '&comment_secondary_id=${reply.id}' : ''}';
         } else {
-          final enterUri = dynItem == null
-              ? ''
-              : 'enterUri=${parseDyn(dynItem)}';
+          String enterUri = Get.arguments['enterUri'] ?? '';
+          if (enterUri.isNotEmpty) {
+            enterUri = 'enterUri=${Uri.encodeComponent(enterUri)}';
+          } else if (const [11, 12, 17].contains(type)) {
+            enterUri = 'enterUri=bilibili://following/detail/$oid';
+          }
           uri =
               'bilibili://comment/detail/$type/$oid/$rootId/?${hasRoot ? 'anchor=${reply.id}&' : ''}$enterUri';
         }
-      } else if (currentRoute.startsWith('/Scaffold')) {
-        try {
-          final type = reply.type.toInt();
-          final oid = Get.arguments['oid'] ?? reply.oid;
-          final rootId = hasRoot ? reply.root : reply.id;
-          if (type == 1) {
-            uri =
-                'https://www.bilibili.com/video/av$oid?comment_on=1&comment_root_id=$rootId${hasRoot ? '&comment_secondary_id=${reply.id}' : ''}';
-          } else {
-            String enterUri = Get.arguments['enterUri'] ?? '';
-            if (enterUri.isNotEmpty) {
-              enterUri = 'enterUri=${Uri.encodeComponent(enterUri)}';
-            } else if (const [11, 12, 17].contains(type)) {
-              enterUri = 'enterUri=bilibili://following/detail/$oid';
-            }
-            uri =
-                'bilibili://comment/detail/$type/$oid/$rootId/?${hasRoot ? 'anchor=${reply.id}&' : ''}$enterUri';
-          }
-        } catch (_) {}
-      } else if (currentRoute.startsWith('/articlePage')) {
-        try {
-          final type = reply.type.toInt();
-          final oid = reply.oid;
-          final rootId = hasRoot ? reply.root : reply.id;
-          final anchor = hasRoot ? 'anchor=${reply.id}&' : '';
-          final enterUri =
-              'bilibili://following/detail/${Get.parameters['id'] ?? Get.arguments?['id']}';
-          uri =
-              'bilibili://comment/detail/$type/$oid/$rootId/?${anchor}enterUri=$enterUri';
-        } catch (_) {}
-      } else if (currentRoute.startsWith('/musicDetail')) {
-        final type = reply.type.toInt();
-        final oid = reply.oid;
-        final rootId = hasRoot ? reply.root : reply.id;
-        final anchor = hasRoot ? 'anchor=${reply.id}&' : '';
-        String enterUri = '';
-        try {
-          final ctr = Get.find<MusicDetailController>(
-            tag: Get.parameters['musicId'],
-          );
-          enterUri =
-              'enterUri=${Uri.encodeComponent(ctr.shareUrl)}'; // official client cannot parse it
-          final data = ctr.infoState.value.dataOrNull;
-          if (data != null) {
-            coverType = _CoverType.square;
-            cover = data.mvCover;
-            title = data.musicTitle;
-            if (data.musicPublish != null) {
-              final time = DateTime.tryParse(
-                data.musicPublish!,
-              )?.millisecondsSinceEpoch;
-              if (time != null) {
-                pubdate = time ~/ 1000;
-                dateFormat = DateFormatUtils.longFormat;
-              }
+      } catch (_) {}
+    } else if (currentRoute.startsWith('/articlePage')) {
+      try {
+        final enterUri =
+            'bilibili://following/detail/${Get.parameters['id'] ?? Get.arguments?['id']}';
+        uri = _reply2Uri(reply, hasRoot, enterUri);
+      } catch (_) {}
+    } else if (currentRoute.startsWith('/musicDetail')) {
+      String enterUri = '';
+      try {
+        final ctr = Get.find<MusicDetailController>(
+          tag: Get.parameters['musicId'],
+        );
+        enterUri = 'enterUri=${Uri.encodeComponent(ctr.shareUrl)}'; // official client cannot parse it
+        final data = ctr.infoState.value.dataOrNull;
+        if (data != null) {
+          coverType = _CoverType.square;
+          cover = data.mvCover;
+          title = data.musicTitle;
+          if (data.musicPublish != null) {
+            final time = DateTime.tryParse(
+              data.musicPublish!,
+            )?.millisecondsSinceEpoch;
+            if (time != null) {
+              pubdate = time ~/ 1000;
+              dateFormat = DateFormatUtils.longFormat;
             }
           }
-        } catch (_) {}
-        uri = 'bilibili://comment/detail/$type/$oid/$rootId/?$anchor$enterUri';
-      }
-
-      if (kDebugMode) debugPrint(uri);
-    } else if (_item case final DynamicItemModel i) {
-      uri = parseDyn(i);
-
-      if (kDebugMode) debugPrint(uri);
+        }
+      } catch (_) {}
+      uri = _reply2Uri(reply, hasRoot, enterUri);
+    } else {
+      uri = _reply2Uri(reply, hasRoot);
     }
+
+    if (kDebugMode) debugPrint(uri);
   }
 
-  String parseDyn(DynamicItemModel item) {
+  String _parseDyn(DynamicItemModel item) {
     String uri = '';
     try {
       switch (item.type) {
@@ -292,14 +298,15 @@ class _SavePanelState extends State<SavePanel> {
     }
     SmartDialog.showLoading();
     try {
-      RenderRepaintBoundary boundary =
+      final boundary =
           boundaryKey.currentContext!.findRenderObject()
               as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: 3);
-      ByteData? byteData = await image.toByteData(format: ImageByteFormat.png);
-      Uint8List pngBytes = byteData!.buffer.asUint8List();
-      String picName =
-          "${Constants.appName}_${DateFormat('yyyyMMddHHmmss').format(DateTime.now())}";
+      final byteData = await image.toByteData(format: .png);
+      image.dispose();
+      final pngBytes = byteData!.buffer.asUint8List();
+      final picName =
+          "${Constants.appName}_${itemType}_${DateFormatUtils.only0_9.format(DateTime.now())}";
       if (isShare) {
         Get.back();
         SmartDialog.dismiss();
@@ -312,7 +319,7 @@ class _SavePanelState extends State<SavePanel> {
                 mimeType: 'image/png',
               ),
             ],
-            sharePositionOrigin: await Utils.sharePositionOrigin,
+            sharePositionOrigin: await ShareUtils.sharePositionOrigin,
           ),
         );
       } else {
@@ -332,288 +339,283 @@ class _SavePanelState extends State<SavePanel> {
     }
   }
 
+  ReplyItemGrpc _handleReply(ReplyInfo i, [divider = true]) => ReplyItemGrpc(
+    replyItem: i,
+    replyLevel: 0,
+    upMid: widget.upMid,
+    needDivider: divider,
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final padding = MediaQuery.viewPaddingOf(context);
-    final maxWidth = context.mediaQueryShortestSide;
+    final maxWidth = MediaQuery.sizeOf(context).shortestSide;
     late final coverSize = MediaQuery.textScalerOf(context).scale(65);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: Get.back,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          SingleChildScrollView(
-            padding: EdgeInsets.only(
-              top: 12 + padding.top,
-              bottom: 80 + padding.bottom,
+
+    final Widget child;
+
+    switch (_item) {
+      case ReplyInfo reply:
+        child = _handleReply(reply, false);
+      case DynamicItemModel dyn:
+        child = DynamicPanel(
+          item: dyn,
+          isDetail: true,
+          isSave: true,
+        );
+      case Iterable<ReplyInfo> chain:
+        final first = chain.first;
+        final List<Widget> children;
+        if (first.parent == .ZERO) {
+          children = [
+            _handleReply(first, false),
+            Divider(
+              height: 20,
+              color: theme.dividerColor.withValues(alpha: 0.1),
+              thickness: 3.5,
             ),
-            child: GestureDetector(
-              onTap: () {},
-              child: Container(
-                width: maxWidth,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: RepaintBoundary(
-                  key: boundaryKey,
-                  child: Container(
-                    clipBehavior: Clip.hardEdge,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surface,
-                      borderRadius: const BorderRadius.all(Radius.circular(12)),
-                    ),
-                    child: AnimatedSize(
-                      curve: Curves.easeInOut,
-                      alignment: Alignment.topCenter,
-                      duration: const Duration(milliseconds: 255),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (_item case final ReplyInfo reply)
-                            IgnorePointer(
-                              child: ReplyItemGrpc(
-                                replyItem: reply,
-                                replyLevel: 0,
-                                needDivider: false,
-                                upMid: widget.upMid,
+            ...chain.skip(1).map(_handleReply),
+          ];
+        } else {
+          children = chain.map(_handleReply).toList();
+        }
+        child = Column(children: children);
+      default:
+        throw UnsupportedError(_item.toString());
+    }
+
+    return Stack(
+      clipBehavior: .none,
+      alignment: .center,
+      children: [
+        SingleChildScrollView(
+          hitTestBehavior: .deferToChild,
+          padding: .only(
+            top: 12 + padding.top,
+            bottom: 80 + padding.bottom,
+          ),
+          child: Container(
+            width: maxWidth,
+            padding: const .symmetric(horizontal: 12),
+            child: RepaintBoundary(
+              key: boundaryKey,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  borderRadius: const .all(.circular(12)),
+                ),
+                child: AnimatedSize(
+                  curve: Curves.easeInOut,
+                  alignment: .topCenter,
+                  duration: const Duration(milliseconds: 255),
+                  child: Column(
+                    mainAxisSize: .min,
+                    crossAxisAlignment: .start,
+                    children: [
+                      IgnorePointer(child: child),
+                      if (cover?.isNotEmpty == true &&
+                          title?.isNotEmpty == true)
+                        Container(
+                          height: 81,
+                          margin: const .symmetric(horizontal: 12),
+                          padding: const .all(8),
+                          decoration: BoxDecoration(
+                            color: colorScheme.onInverseSurface,
+                            borderRadius: const .all(.circular(8)),
+                          ),
+                          child: Row(
+                            spacing: 10,
+                            children: [
+                              NetworkImgLayer(
+                                src: cover!,
+                                height: coverSize,
+                                width: coverType == .def16_9
+                                    ? coverSize * Style.aspectRatio16x9
+                                    : coverSize,
+                                quality: 100,
+                                borderRadius: const .all(.circular(6)),
                               ),
-                            )
-                          else if (_item case final DynamicItemModel dyn)
-                            IgnorePointer(
-                              child: DynamicPanel(
-                                item: dyn,
-                                isDetail: true,
-                                isSave: true,
-                                maxWidth: maxWidth - 24,
-                              ),
-                            ),
-                          if (cover?.isNotEmpty == true &&
-                              title?.isNotEmpty == true)
-                            Container(
-                              height: 81,
-                              clipBehavior: Clip.hardEdge,
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.onInverseSurface,
-                                borderRadius: const BorderRadius.all(
-                                  Radius.circular(8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: .start,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '$title\n',
+                                        maxLines: 2,
+                                        overflow: .ellipsis,
+                                      ),
+                                    ),
+                                    if (pubdate != null)
+                                      Text(
+                                        softWrap: false,
+                                        DateFormatUtils.format(
+                                          pubdate,
+                                          format: dateFormat,
+                                        ),
+                                        style: TextStyle(
+                                          color: colorScheme.outline,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                              child: Row(
-                                children: [
-                                  NetworkImgLayer(
-                                    src: cover!,
-                                    height: coverSize,
-                                    width: coverType == _CoverType.def16_9
-                                        ? coverSize *
-                                              StyleString.aspectRatio16x9
-                                        : coverSize,
-                                    quality: 100,
-                                    borderRadius: const BorderRadius.all(
-                                      Radius.circular(6),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                            ],
+                          ),
+                        ),
+                      showBottom
+                          ? Stack(
+                              clipBehavior: .none,
+                              children: [
+                                if (uri.isNotEmpty)
+                                  Align(
+                                    alignment: .centerRight,
+                                    child: Row(
                                       children: [
-                                        Text(
-                                          '$title\n',
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
+                                        Expanded(
+                                          child: Column(
+                                            mainAxisSize: .min,
+                                            crossAxisAlignment: .end,
+                                            spacing: 4,
+                                            children: [
+                                              if (uname?.isNotEmpty == true)
+                                                Text(
+                                                  '@$uname',
+                                                  maxLines: 1,
+                                                  overflow: .ellipsis,
+                                                  style: TextStyle(
+                                                    color: colorScheme.primary,
+                                                  ),
+                                                ),
+                                              Text(
+                                                '识别二维码，$viewType$itemType',
+                                                textAlign: .end,
+                                                style: TextStyle(
+                                                  color: colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                              ),
+                                              Text(
+                                                DateFormatUtils.longFormatDs
+                                                    .format(.now()),
+                                                textAlign: .end,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  color: colorScheme.outline,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                        if (pubdate != null) ...[
-                                          const Spacer(),
-                                          Text(
-                                            DateFormatUtils.format(
-                                              pubdate,
-                                              format: dateFormat,
-                                            ),
-                                            style: TextStyle(
-                                              color: theme.colorScheme.outline,
+                                        GestureDetector(
+                                          onTap: () => Utils.copyText(uri),
+                                          child: Container(
+                                            width: 88,
+                                            height: 88,
+                                            margin: const .all(12),
+                                            padding: const .all(3),
+                                            color: colorScheme.isDark
+                                                ? Colors.white
+                                                : colorScheme.surface,
+                                            child: PrettyQrView.data(
+                                              data: uri,
+                                              decoration:
+                                                  const PrettyQrDecoration(
+                                                    shape:
+                                                        PrettyQrSquaresSymbol(),
+                                                  ),
                                             ),
                                           ),
-                                        ],
+                                        ),
                                       ],
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                          showBottom
-                              ? Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    if (uri.isNotEmpty)
-                                      Align(
-                                        alignment: Alignment.centerRight,
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              child: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.end,
-                                                spacing: 4,
-                                                children: [
-                                                  if (uname?.isNotEmpty == true)
-                                                    Text(
-                                                      '@$uname',
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: TextStyle(
-                                                        color: theme
-                                                            .colorScheme
-                                                            .primary,
-                                                      ),
-                                                    ),
-                                                  Text(
-                                                    '识别二维码，$viewType$itemType',
-                                                    textAlign: TextAlign.end,
-                                                    style: TextStyle(
-                                                      color: theme
-                                                          .colorScheme
-                                                          .onSurfaceVariant,
-                                                    ),
-                                                  ),
-                                                  Text(
-                                                    DateFormatUtils.longFormatDs
-                                                        .format(
-                                                          DateTime.now(),
-                                                        ),
-                                                    textAlign: TextAlign.end,
-                                                    style: TextStyle(
-                                                      fontSize: 13,
-                                                      color: theme
-                                                          .colorScheme
-                                                          .outline,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            GestureDetector(
-                                              onTap: () => Utils.copyText(uri),
-                                              child: Container(
-                                                width: 88,
-                                                height: 88,
-                                                margin: const EdgeInsets.all(
-                                                  12,
-                                                ),
-                                                padding: const EdgeInsets.all(
-                                                  3,
-                                                ),
-                                                color: theme.brightness.isDark
-                                                    ? Colors.white
-                                                    : theme.colorScheme.surface,
-                                                child: PrettyQrView.data(
-                                                  data: uri,
-                                                  decoration:
-                                                      const PrettyQrDecoration(
-                                                        shape:
-                                                            PrettyQrSquaresSymbol(),
-                                                      ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: Image.asset(
-                                        'assets/images/logo/logo_2.png',
-                                        width: 100,
-                                        cacheWidth: 100.cacheSize(context),
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              : const SizedBox(height: 12),
-                        ],
-                      ),
-                    ),
+                                Align(
+                                  alignment: .centerLeft,
+                                  child: Image.asset(
+                                    Assets.logo2,
+                                    width: 100,
+                                    cacheWidth: 100.cacheSize(context),
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : const SizedBox(height: 12),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black54,
-                  ],
-                ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: .topCenter,
+                end: .bottomCenter,
+                colors: [
+                  Colors.transparent,
+                  Colors.black54,
+                ],
               ),
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: padding.left,
-                  right: padding.right,
-                  bottom: 25 + padding.bottom,
-                ),
-                child: Row(
-                  spacing: 40,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
+            ),
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: padding.left,
+                right: padding.right,
+                bottom: 25 + padding.bottom,
+              ),
+              child: Row(
+                spacing: 40,
+                mainAxisAlignment: .center,
+                children: [
+                  iconButton(
+                    size: 42,
+                    tooltip: '关闭',
+                    icon: const Icon(Icons.clear),
+                    onPressed: Get.back,
+                    bgColor: colorScheme.onInverseSurface,
+                    iconColor: colorScheme.onSurfaceVariant,
+                  ),
+                  iconButton(
+                    size: 42,
+                    tooltip: showBottom ? '隐藏' : '显示',
+                    context: context,
+                    icon: showBottom
+                        ? const Icon(Icons.visibility_off)
+                        : const Icon(Icons.visibility),
+                    onPressed: () => setState(() {
+                      showBottom = !showBottom;
+                    }),
+                  ),
+                  if (PlatformUtils.isMobile)
                     iconButton(
                       size: 42,
-                      tooltip: '关闭',
-                      icon: const Icon(Icons.clear),
-                      onPressed: Get.back,
-                      bgColor: theme.colorScheme.onInverseSurface,
-                      iconColor: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    iconButton(
-                      size: 42,
-                      tooltip: showBottom ? '隐藏' : '显示',
+                      tooltip: '分享',
                       context: context,
-                      icon: showBottom
-                          ? const Icon(Icons.visibility_off)
-                          : const Icon(Icons.visibility),
-                      onPressed: () => setState(() {
-                        showBottom = !showBottom;
-                      }),
+                      icon: const Icon(Icons.share),
+                      onPressed: () => _onSaveOrSharePic(true),
                     ),
-                    if (PlatformUtils.isMobile)
-                      iconButton(
-                        size: 42,
-                        tooltip: '分享',
-                        context: context,
-                        icon: const Icon(Icons.share),
-                        onPressed: () => _onSaveOrSharePic(true),
-                      ),
-                    iconButton(
-                      size: 42,
-                      tooltip: '保存',
-                      context: context,
-                      icon: const Icon(Icons.save_alt),
-                      onPressed: _onSaveOrSharePic,
-                    ),
-                  ],
-                ),
+                  iconButton(
+                    size: 42,
+                    tooltip: '保存',
+                    context: context,
+                    icon: const Icon(Icons.save_alt),
+                    onPressed: _onSaveOrSharePic,
+                  ),
+                ],
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

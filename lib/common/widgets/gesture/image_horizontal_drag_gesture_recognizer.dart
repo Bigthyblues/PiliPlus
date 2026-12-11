@@ -1,43 +1,103 @@
-import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show TransformationController;
+import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart';
+import 'package:flutter/gestures.dart'
+    show
+        PointerDownEvent,
+        PointerDeviceKind,
+        PointerPanZoomStartEvent,
+        PointerEvent;
 
 class ImageHorizontalDragGestureRecognizer
-    extends HorizontalDragGestureRecognizer {
+    extends CustomHorizontalDragGestureRecognizer {
   ImageHorizontalDragGestureRecognizer({
     super.debugOwner,
     super.supportedDevices,
     super.allowedButtonsFilter,
-    required this.width,
-    required this.transformationController,
   });
 
-  Offset? _initialPosition;
+  int? _pointer;
 
-  double width;
-  final TransformationController transformationController;
+  bool _reset = true;
+  bool _hasAcceptedOrRejected = false;
+
+  bool isAtLeftEdge = false;
+  bool isAtRightEdge = false;
+
+  @override
+  void addPointer(PointerDownEvent event, {bool isPointerAllowed = true}) {
+    if (_handleAddPointer(event, isPointerAllowed)) return;
+    _pointer = event.pointer;
+    if (isPointerAllowed) {
+      super.addPointer(event);
+    }
+  }
+
+  @override
+  void addPointerPanZoom(
+    PointerPanZoomStartEvent event, {
+    bool isPointerAllowed = true,
+  }) {
+    if (_handleAddPointer(event, isPointerAllowed)) return;
+    _pointer = event.pointer;
+    if (isPointerAllowed) {
+      super.addPointerPanZoom(event);
+    }
+  }
+
+  bool _handleAddPointer(PointerEvent event, bool isPointerAllowed) {
+    if (_pointer == event.pointer) return true;
+    if (!_reset &&
+        _pointer != event.pointer &&
+        isPointerAllowed &&
+        !_hasAcceptedOrRejected) {
+      rejectGesture(_pointer!);
+      _pointer = event.pointer;
+      return true;
+    }
+    return false;
+  }
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
+    _reset = false;
     super.addAllowedPointer(event);
-    _initialPosition = event.position;
   }
 
-  bool _isBoundaryAllowed() {
-    if (_initialPosition == null) {
-      return true;
+  void setAtBothEdges() {
+    isAtLeftEdge = isAtRightEdge = true;
+  }
+
+  bool _isEdgeAllowed(double dx) {
+    if (isAtLeftEdge) {
+      if (isAtRightEdge) {
+        return true;
+      }
+      return initialPosition!.dx < dx;
+    } else if (isAtRightEdge) {
+      return initialPosition!.dx > dx;
     }
-    final storage = transformationController.value.storage;
-    final scale = storage[0];
-    if (scale <= 1.0) {
-      return true;
-    }
-    final double xOffset = storage[12];
-    final double boundaryEnd = width * scale;
-    final int xPos = (boundaryEnd + xOffset).round();
-    return (boundaryEnd.round() == xPos &&
-            lastPosition.global.dx > _initialPosition!.dx) ||
-        (width.round() == xPos &&
-            lastPosition.global.dx < _initialPosition!.dx);
+    return true;
+  }
+
+  @override
+  void acceptGesture(int pointer) {
+    _hasAcceptedOrRejected = true;
+    super.acceptGesture(pointer);
+  }
+
+  @override
+  void rejectGesture(int pointer) {
+    _hasAcceptedOrRejected = true;
+    super.rejectGesture(pointer);
+  }
+
+  @override
+  void stopTrackingPointer(int pointer) {
+    _reset = true;
+    _hasAcceptedOrRejected = false;
+
+    isAtLeftEdge = false;
+    isAtRightEdge = false;
+    super.stopTrackingPointer(pointer);
   }
 
   @override
@@ -45,8 +105,10 @@ class ImageHorizontalDragGestureRecognizer
     PointerDeviceKind pointerDeviceKind,
     double? deviceTouchSlop,
   ) {
-    return globalDistanceMoved.abs() >
-            computeHitSlop(pointerDeviceKind, gestureSettings) &&
-        _isBoundaryAllowed();
+    return super.hasSufficientGlobalDistanceToAccept(
+          pointerDeviceKind,
+          deviceTouchSlop,
+        ) &&
+        _isEdgeAllowed(lastPosition.global.dx);
   }
 }

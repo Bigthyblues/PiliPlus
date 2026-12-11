@@ -1,13 +1,15 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class KeepAliveWrapper extends StatefulWidget {
   const KeepAliveWrapper({
     super.key,
-    required this.builder,
+    this.onBuild,
+    required this.child,
     this.wantKeepAlive = true,
   });
 
-  final WidgetBuilder builder;
+  final VoidCallback? onBuild;
+  final Widget child;
   final bool wantKeepAlive;
 
   @override
@@ -19,7 +21,8 @@ class _KeepAliveWrapperState extends State<KeepAliveWrapper>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return widget.builder(context);
+    widget.onBuild?.call();
+    return widget.child;
   }
 
   @override

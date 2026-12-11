@@ -4,25 +4,19 @@ import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 abstract final class UrlUtils {
   // 302重定向路由截取
-  static Future<String?> parseRedirectUrl(
-    String url, [
-    bool returnOri = false,
-  ]) async {
+  static Future<String?> parseRedirectUrl(String url) async {
     String? redirectUrl;
     try {
       final response = await Request.dio.head(
-        url,
+        url.endsWith('/') ? url : '$url/',
         options: Options(
           followRedirects: false,
-          validateStatus: (status) {
-            return 200 <= status! && status < 400;
-          },
+          validateStatus: (status) => 200 <= status! && status < 400,
           extra: {'account': AnonymousAccount()},
         ),
       );
@@ -32,10 +26,6 @@ abstract final class UrlUtils {
         redirectUrl = Uri.parse(url).resolve(redirectUrl).toString();
       }
     } catch (_) {}
-    if (returnOri && redirectUrl == null) redirectUrl = url;
-    if (redirectUrl?.endsWith('/') == true) {
-      redirectUrl = redirectUrl!.substring(0, redirectUrl.length - 1);
-    }
     return redirectUrl;
   }
 
@@ -47,14 +37,16 @@ abstract final class UrlUtils {
     final matchRes = IdUtils.matchAvorBv(input: pathSegment);
     if (matchRes.isNotEmpty) {
       final aid = matchRes.av;
-      String? bvid = matchRes.bv;
-      bvid ??= IdUtils.av2bv(aid!);
-      final int? cid = await SearchHttp.ab2c(aid: aid, bvid: bvid);
+      final bvid = matchRes.bv;
+      final res = await SearchHttp.ab2cWithDimension(aid: aid, bvid: bvid);
+      final cid = res?.cid;
       if (cid != null) {
         PageUtils.toVideoPage(
           aid: aid,
           bvid: bvid,
           cid: cid,
+          dimension: res!.dimension,
+          // title: res.title,
         );
       }
     } else {

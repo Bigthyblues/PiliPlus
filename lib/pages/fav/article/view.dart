@@ -6,8 +6,8 @@ import 'package:PiliPlus/models_new/fav/fav_article/item.dart';
 import 'package:PiliPlus/pages/fav/article/controller.dart';
 import 'package:PiliPlus/pages/fav/article/widget/item.dart';
 import 'package:PiliPlus/utils/grid.dart';
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class FavArticlePage extends StatefulWidget {
   const FavArticlePage({super.key});
@@ -64,7 +64,7 @@ class _FavArticlePageState extends State<FavArticlePage>
                     item: item,
                     onDelete: () => showConfirmDialog(
                       context: context,
-                      title: '确定取消收藏？',
+                      title: const Text('确定取消收藏？'),
                       onConfirm: () =>
                           _favArticleController.onRemove(index, item.opusId!),
                     ),

@@ -1,4 +1,8 @@
 // mpv --hwdec=help
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 enum HwDecType {
   no('no', '启用软解'),
   auto('auto', '启用任意可用解码器'),
@@ -31,10 +35,16 @@ enum HwDecType {
   amf('amf', 'AMF (AMD独占)'),
   amfCopy('amf-copy', 'AMF (AMD独占) (非直通)'),
   qsv('qsv', 'Quick Sync Video (Intel独占)'),
-  qsvCopy('qsv-copy', 'Quick Sync Video (Intel独占) (非直通)')
+  qsvCopy('qsv-copy', 'Quick Sync Video (Intel独占) (非直通)'),
   ;
 
   final String hwdec;
   final String desc;
   const HwDecType(this.hwdec, this.desc);
+
+  static final String kHwdec = Platform.isAndroid
+      ? kDebugMode
+            ? autoSafe.hwdec
+            : [mediacodec.hwdec, autoSafe.hwdec].join(',')
+      : auto.hwdec;
 }

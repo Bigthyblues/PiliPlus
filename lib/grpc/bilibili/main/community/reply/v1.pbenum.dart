@@ -194,6 +194,35 @@ class UserCallbackScene extends $pb.ProtobufEnum {
   const UserCallbackScene._(super.value, super.name);
 }
 
+class TranslationSwitch extends $pb.ProtobufEnum {
+  static const TranslationSwitch TRANSLATION_SWITCH_UNSPECIFIED =
+      TranslationSwitch._(
+          0, _omitEnumNames ? '' : 'TRANSLATION_SWITCH_UNSPECIFIED');
+  static const TranslationSwitch TRANSLATION_SWITCH_UNSUPPORTED =
+      TranslationSwitch._(
+          1, _omitEnumNames ? '' : 'TRANSLATION_SWITCH_UNSUPPORTED');
+  static const TranslationSwitch TRANSLATION_SWITCH_SHOW_TRANSLATION =
+      TranslationSwitch._(
+          2, _omitEnumNames ? '' : 'TRANSLATION_SWITCH_SHOW_TRANSLATION');
+  static const TranslationSwitch TRANSLATION_SWITCH_SHOW_ORIGIN =
+      TranslationSwitch._(
+          3, _omitEnumNames ? '' : 'TRANSLATION_SWITCH_SHOW_ORIGIN');
+
+  static const $core.List<TranslationSwitch> values = <TranslationSwitch>[
+    TRANSLATION_SWITCH_UNSPECIFIED,
+    TRANSLATION_SWITCH_UNSUPPORTED,
+    TRANSLATION_SWITCH_SHOW_TRANSLATION,
+    TRANSLATION_SWITCH_SHOW_ORIGIN,
+  ];
+
+  static final $core.List<TranslationSwitch?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static TranslationSwitch? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const TranslationSwitch._(super.value, super.name);
+}
+
 class AtGroup_Type extends $pb.ProtobufEnum {
   static const AtGroup_Type AT_GROUP_TYPE_DEFAULT =
       AtGroup_Type._(0, _omitEnumNames ? '' : 'AT_GROUP_TYPE_DEFAULT');
@@ -378,14 +407,20 @@ class MixedCard_Type extends $pb.ProtobufEnum {
       MixedCard_Type._(0, _omitEnumNames ? '' : 'UNKNOWN');
   static const MixedCard_Type QUESTION =
       MixedCard_Type._(1, _omitEnumNames ? '' : 'QUESTION');
+  static const MixedCard_Type FOLD =
+      MixedCard_Type._(2, _omitEnumNames ? '' : 'FOLD');
+  static const MixedCard_Type Hotspot =
+      MixedCard_Type._(3, _omitEnumNames ? '' : 'Hotspot');
 
   static const $core.List<MixedCard_Type> values = <MixedCard_Type>[
     UNKNOWN,
     QUESTION,
+    FOLD,
+    Hotspot,
   ];
 
   static final $core.List<MixedCard_Type?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 1);
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
   static MixedCard_Type? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

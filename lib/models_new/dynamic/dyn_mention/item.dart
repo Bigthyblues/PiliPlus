@@ -4,22 +4,19 @@ class MentionItem with MultiSelectData {
   final String? face;
   final int? fans;
   final String? name;
-  final int? officialVerifyType;
   final String? uid;
 
   MentionItem({
-    this.face,
+    required this.face,
     this.fans,
-    this.name,
-    this.officialVerifyType,
-    this.uid,
+    required this.name,
+    required this.uid,
   });
 
   factory MentionItem.fromJson(Map<String, dynamic> json) => MentionItem(
     face: json['face'] as String?,
     fans: json['fans'] as int?,
     name: json['name'] as String?,
-    officialVerifyType: json['official_verify_type'] as int?,
     uid: json['uid'] as String?,
   );
 

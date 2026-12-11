@@ -4,20 +4,16 @@ import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
-import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
-import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/dynamic_panel.dart';
 import 'package:PiliPlus/pages/dynamics_tab/controller.dart';
-import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/waterfall.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:get/get.dart';
-import 'package:waterfall_flow/waterfall_flow.dart'
-    hide SliverWaterfallFlowDelegateWithMaxCrossAxisExtent;
+import 'package:material_ui/material_ui.dart';
 
 class DynamicsTabPage extends StatefulWidget {
   const DynamicsTabPage({super.key, required this.dynamicsType});
@@ -28,87 +24,45 @@ class DynamicsTabPage extends StatefulWidget {
   State<DynamicsTabPage> createState() => _DynamicsTabPageState();
 }
 
-class _DynamicsTabPageState
-    extends CommonPageState<DynamicsTabPage, DynamicsTabController>
+class _DynamicsTabPageState extends State<DynamicsTabPage>
     with AutomaticKeepAliveClientMixin, DynMixin {
-  StreamSubscription? _listener;
-  late final MainController _mainController = Get.find<MainController>();
-
-  DynamicsController dynamicsController = Get.putOrFind(DynamicsController.new);
-  @override
+  final dynamicsController = Get.putOrFind(DynamicsController.new);
   late final DynamicsTabController controller;
 
   @override
   bool get wantKeepAlive => true;
 
-  bool get checkPage =>
-      _mainController.navigationBars[0] != NavigationBarType.dynamics &&
-      _mainController.selectedIndex.value == 0;
-
-  @override
-  bool onNotification(UserScrollNotification notification) {
-    if (checkPage) {
-      return false;
-    }
-    return super.onNotification(notification);
-  }
-
-  @override
-  void listener() {
-    if (checkPage) {
-      return;
-    }
-    super.listener();
-  }
-
   @override
   void initState() {
     controller = Get.putOrFind(
-      () =>
-          DynamicsTabController(dynamicsType: widget.dynamicsType)
-            ..mid = dynamicsController.mid.value,
+      () => DynamicsTabController(dynamicsType: widget.dynamicsType),
       tag: widget.dynamicsType.name,
     );
     super.initState();
-    if (widget.dynamicsType == DynamicsTabType.up) {
-      _listener = dynamicsController.mid.listen((mid) {
-        if (mid != -1) {
-          controller
-            ..mid = mid
-            ..onReload();
-        }
-      });
-    }
   }
 
-  @override
-  void dispose() {
-    _listener?.cancel();
-    dynamicsController.mid.close();
-    super.dispose();
+  Future<void> onRefresh() {
+    dynamicsController.singleRefresh();
+    return controller.onRefresh();
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return onBuild(
-      refreshIndicator(
-        onRefresh: () {
-          dynamicsController.queryFollowUp();
-          return controller.onRefresh();
-        },
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          controller: controller.scrollController,
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.only(bottom: 100),
-              sliver: buildPage(
-                Obx(() => _buildBody(controller.loadingState.value)),
-              ),
+    return refreshIndicator(
+      key: controller.refreshKey,
+      onRefresh: onRefresh,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        controller: controller.scrollController,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.only(bottom: 100),
+            sliver: buildPage(
+              Obx(() => _buildBody(controller.loadingState.value)),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -119,41 +73,17 @@ class _DynamicsTabPageState
       Success(:final response) =>
         response != null && response.isNotEmpty
             ? GlobalData().dynamicsWaterfallFlow
-                  ? SliverWaterfallFlow(
+                  ? SliverMasonryGrid(
+                      crossAxisSpacing: 4,
                       gridDelegate: dynGridDelegate,
                       delegate: SliverChildBuilderDelegate(
-                        (_, index) {
-                          if (index == response.length - 1) {
-                            controller.onLoadMore();
-                          }
-                          final item = response[index];
-                          return DynamicPanel(
-                            item: item,
-                            onRemove: (idStr) =>
-                                controller.onRemove(index, idStr),
-                            onBlock: () => controller.onBlock(index),
-                            maxWidth: maxWidth,
-                            onUnfold: () => controller.onUnfold(item, index),
-                          );
-                        },
+                        (context, index) => _itemBuilder(response, index),
                         childCount: response.length,
                       ),
                     )
                   : SliverList.builder(
-                      itemBuilder: (context, index) {
-                        if (index == response.length - 1) {
-                          controller.onLoadMore();
-                        }
-                        final item = response[index];
-                        return DynamicPanel(
-                          item: item,
-                          onRemove: (idStr) =>
-                              controller.onRemove(index, idStr),
-                          onBlock: () => controller.onBlock(index),
-                          maxWidth: maxWidth,
-                          onUnfold: () => controller.onUnfold(item, index),
-                        );
-                      },
+                      itemBuilder: (context, index) =>
+                          _itemBuilder(response, index),
                       itemCount: response.length,
                     )
             : HttpError(onReload: controller.onReload),
@@ -162,5 +92,18 @@ class _DynamicsTabPageState
         onReload: controller.onReload,
       ),
     };
+  }
+
+  Widget _itemBuilder(List<DynamicItemModel> list, int index) {
+    if (index == list.length - 1) {
+      controller.onLoadMore();
+    }
+    final item = list[index];
+    return DynamicPanel(
+      item: item,
+      onRemove: (idStr) => controller.onRemove(index, idStr),
+      onBlock: () => controller.onBlock(index),
+      onUnfold: () => controller.onUnfold(item, index),
+    );
   }
 }

@@ -5,8 +5,9 @@ import 'package:PiliPlus/grpc/bilibili/community/service/dm/v1.pb.dart';
 import 'package:PiliPlus/grpc/dm.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
+import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/danmaku_utils.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:path/path.dart' as path;
@@ -29,15 +30,9 @@ class PlDanmakuController {
   // 已请求的段落标记
   late final Set<int> _requestedSeg = HashSet();
 
-  static const int segmentLength = 60 * 6 * 1000;
-
   void dispose() {
     _dmSegMap.clear();
     _requestedSeg.clear();
-  }
-
-  static int calcSegment(int progress) {
-    return progress ~/ segmentLength;
   }
 
   Future<void> queryDanmaku(int segmentIndex) async {
@@ -67,8 +62,8 @@ class PlDanmakuController {
     if (elems.isEmpty) return;
     final uniques = HashMap<String, DanmakuElem>();
 
-    final shouldFilter = _plPlayerController.filters.count != 0;
-    final danmakuWeight = DanmakuOptions.danmakuWeight;
+    final filters = _plPlayerController.filters;
+    final shouldFilter = filters.count != 0;
     for (final element in elems) {
       if (_isLogin) {
         element.isSelf = element.midHash == _plPlayerController.midHash;
@@ -85,8 +80,7 @@ class PlDanmakuController {
           }
         }
 
-        if (element.weight < danmakuWeight ||
-            (shouldFilter && _plPlayerController.filters.remove(element))) {
+        if (shouldFilter && filters.remove(element)) {
           continue;
         }
       }
@@ -100,7 +94,7 @@ class PlDanmakuController {
     if (_isFileSource) {
       initFileDmIfNeeded();
     } else {
-      final int segmentIndex = calcSegment(progress);
+      final int segmentIndex = DmUtils.calcSegment(progress);
       if (!_requestedSeg.contains(segmentIndex)) {
         queryDanmaku(segmentIndex);
         return null;
@@ -121,7 +115,10 @@ class PlDanmakuController {
   Future<void> _initFileDm() async {
     try {
       final file = File(
-        path.join(_plPlayerController.dirPath!, PathUtils.danmakuName),
+        path.join(
+          (_plPlayerController.dataSource as FileSource).dir,
+          PathUtils.danmakuName,
+        ),
       );
       if (!file.existsSync()) return;
       final bytes = await file.readAsBytes();

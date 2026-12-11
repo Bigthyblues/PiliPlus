@@ -1,11 +1,12 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 
 class MarqueeText extends StatelessWidget {
   final String text;
   final TextStyle? style;
+  final StrutStyle? strutStyle;
   final double spacing;
   final double velocity;
   final ContextSingleTicker? provider;
@@ -14,6 +15,7 @@ class MarqueeText extends StatelessWidget {
     this.text, {
     super.key,
     this.style,
+    this.strutStyle,
     this.spacing = 0,
     this.velocity = 25,
     this.provider,
@@ -28,6 +30,7 @@ class MarqueeText extends StatelessWidget {
       child: Text(
         text,
         style: style,
+        strutStyle: strutStyle,
         maxLines: 1,
         textDirection: TextDirection.ltr,
       ),
@@ -114,15 +117,13 @@ class BounceMarquee extends Marquee {
 abstract class MarqueeRender extends RenderBox
     with RenderObjectWithChildMixin<RenderBox> {
   MarqueeRender({
-    required Axis direction,
-    required double velocity,
+    required this._direction,
+    required this._velocity,
     required double spacing,
     required this.clipBehavior,
     required ContextSingleTicker provider,
   }) : _ticker = provider,
        _spacing = spacing,
-       _velocity = velocity,
-       _direction = direction,
        assert(spacing.isFinite && !spacing.isNaN);
 
   Clip clipBehavior;
@@ -223,16 +224,25 @@ abstract class MarqueeRender extends RenderBox
       if (_spacing.isNegative) _spacing *= -size.height;
     }
 
+    final hasTicker = this.hasTicker;
     if (_distance > 0) {
       updateSize();
       _ticker.initIfNeeded(_onTick);
+      if (!hasTicker) {
+        markNeedsCompositingBitsUpdate();
+      }
     } else {
       _ticker.cancel();
+      if (hasTicker) {
+        markNeedsCompositingBitsUpdate();
+      }
     }
   }
 
+  bool get hasTicker => _ticker._ticker != null;
+
   @override
-  bool get isRepaintBoundary => true;
+  bool get isRepaintBoundary => hasTicker;
 
   void paintCenter(PaintingContext context, Offset offset) {
     if (_direction == Axis.horizontal) {
@@ -384,10 +394,10 @@ class _MarqueeSimulation extends Simulation {
   bool isDone(double timeInSeconds) => false;
 
   _MarqueeSimulation copyWith({
-    final double? initialValue,
-    final double? addSize,
-    final bool? notBounce,
-    final double? velocity,
+    double? initialValue,
+    double? addSize,
+    bool? notBounce,
+    double? velocity,
   }) => _MarqueeSimulation(
     initialValue ?? this.initialValue,
     addSize == null ? size : size + addSize,
@@ -448,7 +458,7 @@ class ContextSingleTicker implements TickerProvider {
       onTick,
       debugLabel: kDebugMode ? 'created by ${describeIdentity(this)}' : null,
     );
-    _tickerModeNotifier = TickerMode.getNotifier(context)
+    _tickerModeNotifier = TickerMode.getValuesNotifier(context)
       ..addListener(updateTicker);
     updateTicker(); // Sets _ticker.mute correctly.
     return _ticker!;
@@ -467,9 +477,15 @@ class ContextSingleTicker implements TickerProvider {
     _tickerModeNotifier = null;
   }
 
-  ValueListenable<bool>? _tickerModeNotifier;
+  ValueListenable<TickerModeData>? _tickerModeNotifier;
 
-  void updateTicker() => _ticker?.muted = !_tickerModeNotifier!.value;
+  void updateTicker() {
+    if (_tickerModeNotifier != null && _ticker != null) {
+      final TickerModeData values = _tickerModeNotifier!.value;
+      _ticker!.muted = !values.enabled;
+      _ticker!.forceFrames = values.forceFrames;
+    }
+  }
 
   set muted(bool value) => _ticker?.muted = value;
 }

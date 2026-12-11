@@ -21,8 +21,8 @@ import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show BoxHitTestEntry;
+import 'package:material_ui/material_ui.dart';
 
 @immutable
 sealed class BaseSegment {
@@ -123,17 +123,17 @@ class RenderProgressBar extends BaseRenderProgressBar<Segment> {
 
     for (final segment in segments) {
       paint.color = segment.color;
-      final segmentStart = segment.start * size.width;
-      final segmentEnd = segment.end * size.width;
+      final segmentStart = offset.dx + segment.start * size.width;
+      final segmentEnd = offset.dx + segment.end * size.width;
 
       if (segmentEnd > segmentStart ||
           (segmentEnd == segmentStart && segmentStart > 0)) {
         canvas.drawRect(
           Rect.fromLTRB(
             segmentStart,
-            0,
+            offset.dy,
             segmentEnd == segmentStart ? segmentStart + 2 : segmentEnd,
-            size.height,
+            size.height + offset.dy,
           ),
           paint,
         );
@@ -207,13 +207,7 @@ class RenderViewPointProgressBar
               ),
             ),
           )
-          ..pushStyle(
-            ui.TextStyle(
-              color: Colors.white,
-              fontSize: size,
-              height: 1,
-            ),
-          )
+          ..pushStyle(.new(color: Colors.white, fontSize: size, height: 1))
           ..addText(title);
     return builder.build()
       ..layout(const ui.ParagraphConstraints(width: double.infinity));
@@ -224,6 +218,12 @@ class RenderViewPointProgressBar
     final size = this.size;
     final canvas = context.canvas;
     final paint = Paint()..style = PaintingStyle.fill;
+
+    if (offset != .zero) {
+      canvas
+        ..save()
+        ..translate(offset.dx, offset.dy);
+    }
 
     assert(segments.isSortedBy((i) => i.end));
 
@@ -276,6 +276,7 @@ class RenderViewPointProgressBar
       }
       prevEnd = segmentEnd + _dividerWidth;
     }
+    if (offset != .zero) canvas.restore();
   }
 
   ValueSetter<Duration>? _onSeek;
@@ -346,10 +347,9 @@ abstract class BaseSegmentProgressBar<T extends BaseSegment>
 
 class BaseRenderProgressBar<T extends BaseSegment> extends RenderBox {
   BaseRenderProgressBar({
-    required double height,
-    required List<T> segments,
-  }) : _height = height,
-       _segments = segments;
+    required this._height,
+    required this._segments,
+  });
 
   double _height;
   double get height => _height;
@@ -371,7 +371,4 @@ class BaseRenderProgressBar<T extends BaseSegment> extends RenderBox {
   void performLayout() {
     size = constraints.constrainDimensions(constraints.maxWidth, height);
   }
-
-  @override
-  bool get isRepaintBoundary => true;
 }

@@ -1,11 +1,10 @@
-import 'package:PiliPlus/common/widgets/flutter/dyn/text_button.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/dynamics_repost/view.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
-import 'package:flutter/material.dart' hide TextButton;
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ActionPanel extends StatelessWidget {
   const ActionPanel({
@@ -32,37 +31,49 @@ class ActionPanel extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
         Expanded(
-          child: TextButton.icon(
-            onPressed: () => showModalBottomSheet(
-              context: context,
-              isScrollControlled: true,
-              useSafeArea: true,
-              builder: (_) => RepostPanel(
-                item: item,
-                onSuccess: () {
-                  int count = forward.count ?? 0;
-                  forward.count = count + 1;
-                  if (context.mounted) {
-                    (context as Element?)?.markNeedsBuild();
-                  }
-                },
-              ),
-            ),
-            icon: Icon(
-              FontAwesomeIcons.shareFromSquare,
-              size: 16,
-              color: outline,
-              semanticLabel: "转发",
-            ),
-            style: btnStyle,
-            label: Text(
-              forward.count != null ? NumUtils.numFormat(forward.count) : '转发',
-            ),
+          child: Builder(
+            builder: (context) {
+              return TextButton.icon(
+                onPressed: () => showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  useSafeArea: true,
+                  builder: (_) => RepostPanel(
+                    item: item,
+                    onSuccess: () {
+                      int count = forward.count ?? 0;
+                      forward.count = count + 1;
+                      if (context.mounted) {
+                        (context as Element?)?.markNeedsBuild();
+                      }
+                    },
+                    replyInfo: item.basic?.replyInfo,
+                    mentionItem: item.modules.moduleAuthor?.mentionItem,
+                  ),
+                ),
+                icon: Icon(
+                  FontAwesomeIcons.shareFromSquare,
+                  size: 16,
+                  color: outline,
+                  semanticLabel: "转发",
+                ),
+                style: btnStyle,
+                label: Text(
+                  forward.count != null
+                      ? NumUtils.numFormat(forward.count)
+                      : '转发',
+                ),
+              );
+            },
           ),
         ),
         Expanded(
           child: TextButton.icon(
-            onPressed: () => PageUtils.pushDynDetail(item, isPush: true),
+            onPressed: () => PageUtils.pushDynDetail(
+              item,
+              isPush: true,
+              viewComment: true,
+            ),
             icon: Icon(
               FontAwesomeIcons.comment,
               size: 16,
@@ -76,32 +87,50 @@ class ActionPanel extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: TextButton.icon(
-            onPressed: () => RequestUtils.onLikeDynamic(item, () {
-              if (context.mounted) {
-                (context as Element?)?.markNeedsBuild();
+          child: Builder(
+            builder: (context) {
+              final IconData icon;
+              final Color color;
+              final String label;
+              if (like.status ?? false) {
+                icon = FontAwesomeIcons.solidThumbsUp;
+                color = primary;
+                label = '已赞';
+              } else {
+                icon = FontAwesomeIcons.thumbsUp;
+                color = outline;
+                label = '点赞';
               }
-            }),
-            icon: Icon(
-              like.status!
-                  ? FontAwesomeIcons.solidThumbsUp
-                  : FontAwesomeIcons.thumbsUp,
-              size: 16,
-              color: like.status! ? primary : outline,
-              semanticLabel: like.status! ? "已赞" : "点赞",
-            ),
-            style: btnStyle,
-            label: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 400),
-              transitionBuilder: (Widget child, Animation<double> animation) {
-                return ScaleTransition(scale: animation, child: child);
-              },
-              child: Text(
-                like.count != null ? NumUtils.numFormat(like.count) : '点赞',
-                key: ValueKey<int?>(like.count),
-                style: TextStyle(color: like.status! ? primary : outline),
-              ),
-            ),
+              final likeIcon = Icon(
+                icon,
+                size: 16,
+                color: color,
+                semanticLabel: label,
+              );
+              return TextButton.icon(
+                onPressed: () => RequestUtils.onLikeDynamic(
+                  item,
+                  likeIcon.color == primary,
+                  () {
+                    if (context.mounted) {
+                      (context as Element?)?.markNeedsBuild();
+                    }
+                  },
+                ),
+                icon: likeIcon,
+                style: btnStyle,
+                label: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 400),
+                  transitionBuilder: (child, animation) =>
+                      ScaleTransition(scale: animation, child: child),
+                  child: Text(
+                    like.count != null ? NumUtils.numFormat(like.count) : '点赞',
+                    key: ValueKey<int?>(like.count),
+                    style: TextStyle(color: like.status! ? primary : outline),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ],

@@ -2,6 +2,17 @@ import 'package:PiliPlus/utils/search_result_filter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('detects classroom results without hiding regular videos', () {
+    expect(SearchResultFilter.isCheese(type: 'ketang'), isTrue);
+    expect(SearchResultFilter.isCheese(type: 'CHEESE'), isTrue);
+    expect(
+      SearchResultFilter.isCheese(url: 'https://bilibili.com/cheese/play/1'),
+      isTrue,
+    );
+    expect(SearchResultFilter.isCheese(tag: '课堂'), isTrue);
+    expect(SearchResultFilter.isCheese(type: 'video', tag: '教程'), isFalse);
+  });
+
   test('long Chinese sentences use partial literal matches', () {
     const query = '我想学习如何制作一个巧克力蛋糕';
     final tokens = SearchResultFilter.queryTokens(query);

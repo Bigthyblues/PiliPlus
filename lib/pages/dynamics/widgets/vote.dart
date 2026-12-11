@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:PiliPlus/common/widgets/avatars.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
@@ -8,15 +7,19 @@ import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/http/dynamics.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
+import 'package:PiliPlus/models/common/image_preview_type.dart';
 import 'package:PiliPlus/models/dynamics/vote_model.dart';
 import 'package:PiliPlus/models_new/followee_votes/vote.dart';
+import 'package:PiliPlus/pages/dynamics/widgets/vote_decoration.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
-import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
-import 'package:flutter/material.dart';
+import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:collection/collection.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class VotePanel extends StatefulWidget {
   final VoteInfo voteInfo;
@@ -45,7 +48,7 @@ class _VotePanelState extends State<VotePanel> {
   late bool _showPercentage = !_enabled;
   late final _maxCnt = _voteInfo.choiceCnt ?? _voteInfo.options.length;
   final isLogin = Accounts.main.isLogin;
-  late final Rxn<List<FolloweeVote>> followeeVote = Rxn<List<FolloweeVote>>();
+  late final followeeVote = Rxn<List<FolloweeVote>>();
 
   @override
   void initState() {
@@ -82,7 +85,7 @@ class _VotePanelState extends State<VotePanel> {
       ),
       Flexible(
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const .symmetric(vertical: 8),
           child: _voteInfo.type == 1
               ? GridView.builder(
                   shrinkWrap: true,
@@ -103,7 +106,7 @@ class _VotePanelState extends State<VotePanel> {
                   itemCount: _voteInfo.options.length,
                   itemBuilder: (context, index) => _buildOptions(index),
                   separatorBuilder: (context, index) =>
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                 ),
         ),
       ),
@@ -157,57 +160,53 @@ class _VotePanelState extends State<VotePanel> {
                     context: context,
                     builder: (context) {
                       final colorScheme = ColorScheme.of(context);
-                      return AlertDialog(
+                      return SimpleDialog(
                         clipBehavior: .hardEdge,
                         title: const Text('关注的人的投票'),
-                        contentPadding: const .only(top: 10, bottom: 12),
-                        content: SingleChildScrollView(
-                          child: Column(
-                            mainAxisSize: .min,
-                            children: list
-                                .map(
-                                  (e) => ListTile(
-                                    dense: true,
-                                    onTap: () =>
-                                        Get.toNamed('/member?mid=${e.mid}'),
-                                    leading: NetworkImgLayer(
-                                      src: e.face,
-                                      width: 40,
-                                      height: 40,
-                                      type: .avatar,
-                                    ),
-                                    title: Text.rich(
-                                      style: const TextStyle(fontSize: 13),
+                        contentPadding: const .only(bottom: 12),
+                        titlePadding: const .fromLTRB(20, 20, 20, 10),
+                        children: list
+                            .map(
+                              (e) => ListTile(
+                                dense: true,
+                                onTap: () =>
+                                    Get.toNamed('/member?mid=${e.mid}'),
+                                leading: NetworkImgLayer(
+                                  src: e.face,
+                                  width: 40,
+                                  height: 40,
+                                  type: .avatar,
+                                ),
+                                title: Text.rich(
+                                  style: const TextStyle(fontSize: 13),
+                                  TextSpan(
+                                    children: [
+                                      TextSpan(text: e.name),
                                       TextSpan(
-                                        children: [
-                                          TextSpan(text: e.name),
-                                          TextSpan(
-                                            text: ' 投给了',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: colorScheme.outline,
-                                            ),
-                                          ),
-                                        ],
+                                        text: ' 投给了',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: colorScheme.outline,
+                                        ),
                                       ),
-                                    ),
-                                    subtitle: Text(
-                                      style: const TextStyle(fontSize: 13),
-                                      e.votes
-                                          .map(
-                                            (vote) => _voteInfo.options
-                                                .firstWhereOrNull(
-                                                  (e) => e.optIdx == vote,
-                                                )
-                                                ?.optDesc,
-                                          )
-                                          .join('、'),
-                                    ),
+                                    ],
                                   ),
-                                )
-                                .toList(),
-                          ),
-                        ),
+                                ),
+                                subtitle: Text(
+                                  style: const TextStyle(fontSize: 13),
+                                  e.votes
+                                      .map(
+                                        (vote) => _voteInfo.options
+                                            .firstWhereOrNull(
+                                              (e) => e.optIdx == vote,
+                                            )
+                                            ?.optDesc,
+                                      )
+                                      .join('、'),
+                                ),
+                              ),
+                            )
+                            .toList(),
                       );
                     },
                   );
@@ -311,11 +310,14 @@ class _VotePanelState extends State<VotePanel> {
   );
 
   Widget _buildPicOptions(int index, ColorScheme colorScheme) {
+    void onLongPress() => PageUtils.imageView(
+      initialPage: index,
+      imgList: _voteInfo.options
+          .map((e) => SourceModel(url: e.imgUrl!))
+          .toList(),
+    );
     return Card(
-      clipBehavior: Clip.hardEdge,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(6)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: .all(.circular(6))),
       child: Builder(
         builder: (context) {
           final opt = _voteInfo.options[index];
@@ -324,9 +326,12 @@ class _VotePanelState extends State<VotePanel> {
             onTap: !_enabled
                 ? null
                 : () => _onSelected(context, !selected, opt.optIdx!),
+            onLongPress: PlatformUtils.isMobile ? onLongPress : null,
+            onSecondaryTap: PlatformUtils.isDesktop ? onLongPress : null,
+            borderRadius: const .all(.circular(6)),
             child: Column(
               spacing: 5,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
                 Stack(
                   clipBehavior: Clip.none,
@@ -338,7 +343,7 @@ class _VotePanelState extends State<VotePanel> {
                           src: opt.imgUrl,
                           width: constraints.maxWidth,
                           height: constraints.maxHeight,
-                          type: .emote,
+                          borderRadius: const .vertical(top: .circular(6)),
                         ),
                       ),
                     ),
@@ -422,7 +427,7 @@ class _VotePanelState extends State<VotePanel> {
           selected: selected,
           onSelected: !_enabled
               ? null
-              : (value) => _onSelected(context, value, opt.optIdx!),
+              : () => _onSelected(context, !selected, opt.optIdx!),
         );
       },
     );
@@ -458,7 +463,7 @@ class PercentageChip extends StatelessWidget {
   final String label;
   final double? percentage;
   final bool selected;
-  final ValueChanged<bool>? onSelected;
+  final VoidCallback? onSelected;
 
   const PercentageChip({
     super.key,
@@ -468,48 +473,41 @@ class PercentageChip extends StatelessWidget {
     this.percentage,
   });
 
+  static final EdgeInsets _padding = PlatformUtils.isMobile
+      ? const .symmetric(horizontal: 12, vertical: 10)
+      : const .symmetric(horizontal: 12, vertical: 8);
+
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return ChoiceChip(
-      tooltip: label,
-      labelPadding: EdgeInsets.zero,
-      padding: EdgeInsets.zero,
-      showCheckmark: false,
-      clipBehavior: Clip.hardEdge,
-      label: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          if (percentage != null)
-            Positioned.fill(
-              left: 0,
-              child: FractionallySizedBox(
-                alignment: Alignment.centerLeft,
-                widthFactor: percentage,
-                child: ColoredBox(
-                  color: selected
-                      ? colorScheme.inversePrimary
-                      : colorScheme.outlineVariant,
-                ),
-              ),
+    final colorScheme = ColorScheme.of(context);
+    return Tooltip(
+      message: label,
+      child: Material(
+        borderRadius: const .all(.circular(8)),
+        color: selected ? colorScheme.secondaryContainer : null,
+        child: InkWell(
+          onTap: onSelected,
+          borderRadius: const .all(.circular(8)),
+          child: Container(
+            padding: _padding,
+            decoration: VoteDecoration(
+              borderRadius: const .all(.circular(8)),
+              border: .all(color: colorScheme.outlineVariant),
+              percentage: percentage ?? 0,
+              color: selected
+                  ? colorScheme.inversePrimary
+                  : colorScheme.outlineVariant,
             ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               spacing: 8,
               children: [
                 Expanded(
                   child: Row(
                     spacing: 4,
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        child: Text(label, maxLines: 1, overflow: .ellipsis),
                       ),
                       if (selected)
                         Icon(
@@ -525,33 +523,28 @@ class PercentageChip extends StatelessWidget {
               ],
             ),
           ),
-        ],
+        ),
       ),
-      selected: selected,
-      onSelected: onSelected,
     );
   }
 }
 
-Future showVoteDialog(
+Future<void> showVoteDialog(
   BuildContext context,
-  int voteId, [
+  int voteId, {
   int? dynamicId,
-]) async {
+}) async {
   final voteInfo = await DynamicsHttp.voteInfo(voteId);
   if (context.mounted) {
-    if (voteInfo.isSuccess) {
+    if (voteInfo case Success(:final response)) {
       showDialog(
         context: context,
         builder: (context) => Dialog(
-          constraints: const BoxConstraints(
-            minWidth: 280,
-            maxWidth: 625,
-          ),
+          constraints: const BoxConstraints(minWidth: 280, maxWidth: 625),
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const .all(24),
             child: VotePanel(
-              voteInfo: voteInfo.data,
+              voteInfo: response,
               onVote: (votes, anonymous) => DynamicsHttp.doVote(
                 voteId: voteId,
                 votes: votes.toList(),

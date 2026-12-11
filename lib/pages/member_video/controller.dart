@@ -1,72 +1,98 @@
-import 'package:PiliPlus/common/widgets/scroll_physics.dart';
+import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart'
+    show RefreshIndicatorState;
+import 'package:PiliPlus/common/widgets/scroll_physics.dart' show ReloadMixin;
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/member.dart';
 import 'package:PiliPlus/http/search.dart';
+import 'package:PiliPlus/models/common/member/archive_order_type_app.dart';
+import 'package:PiliPlus/models/common/member/archive_sort_type_app.dart';
 import 'package:PiliPlus/models/common/member/contribute_type.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart';
 import 'package:PiliPlus/models_new/space/space_archive/data.dart';
 import 'package:PiliPlus/models_new/space/space_archive/episodic_button.dart';
 import 'package:PiliPlus/models_new/space/space_archive/item.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
+import 'package:PiliPlus/pages/member/controller.dart';
+import 'package:PiliPlus/utils/extension/dimension_ext.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:flutter/widgets.dart' show GlobalKey;
 import 'package:get/get.dart';
 
 class MemberVideoCtr
     extends CommonListController<SpaceArchiveData, SpaceArchiveItem>
     with ReloadMixin {
   MemberVideoCtr({
+    required this.heroTag,
     required this.type,
     required this.mid,
     required this.seasonId,
     required this.seriesId,
     this.username,
     this.title,
-  });
+  }) : isVideo = type == .video;
 
-  ContributeType type;
+  final String? heroTag;
+  final ContributeType type;
+  final bool isVideo;
   int? seasonId;
   int? seriesId;
   final int mid;
-  late RxString order = 'pubdate'.obs;
-  late RxString sort = 'desc'.obs;
-  RxInt count = (-1).obs;
+  late ArchiveOrderTypeApp order = .pubdate;
+  late ArchiveSortTypeApp sort = .desc;
+  int? count;
   int? next;
-  Rx<EpisodicButton> episodicButton = EpisodicButton().obs;
+  EpisodicButton? episodicButton;
   final String? username;
   final String? title;
 
   String? firstAid;
   String? lastAid;
   String? fromViewAid;
-  RxBool isLocating = false.obs;
+  final RxBool _isLocating = false.obs;
+  bool get isLocating => _isLocating.value;
+  void setIsLocating(bool value, {bool isOnlyInnerScroll = true}) {
+    _isLocating.value = value;
+    if (isOnlyInnerScroll) {
+      onlyInnerScroll = value;
+    }
+  }
+
+  set onlyInnerScroll(bool value) {
+    final state = Get.find<MemberController>(tag: heroTag)
+        .scrollKey
+        .currentState;
+    if (state != null && state.mounted) {
+      state.onlyInnerScroll = value;
+    }
+  }
+
   bool isLoadPrevious = false;
   bool? hasPrev;
 
   @override
-  Future<void> onRefresh() async {
-    if (isLocating.value) {
-      if (hasPrev == true) {
-        isLoadPrevious = true;
-        await queryData();
-      }
-    } else {
-      isLoadPrevious = false;
-      firstAid = null;
-      lastAid = null;
-      next = null;
-      isEnd = false;
-      page = 0;
-      await queryData();
-    }
+  GlobalKey<RefreshIndicatorState>? refreshKey;
+
+  @override
+  Future<void> onRefresh() {
+    isLoadPrevious = false;
+    firstAid = null;
+    lastAid = null;
+    next = null;
+    isEnd = false;
+    page = 0;
+    return queryData();
   }
 
   @override
   void onInit() {
     super.onInit();
-    if (type == ContributeType.video) {
+    if (isVideo) {
       fromViewAid = Get.parameters['from_view_aid'];
+      if (fromViewAid?.isNotEmpty ?? false) {
+        refreshKey = GlobalKey();
+      }
     }
     page = 0;
     queryData();
@@ -78,24 +104,21 @@ class MemberVideoCtr
     Success<SpaceArchiveData> response,
   ) {
     final data = response.response;
-    episodicButton
-      ..value = data.episodicButton ?? EpisodicButton()
-      ..refresh();
+    episodicButton = data.episodicButton;
     next = data.next;
     if (page == 0 || isLoadPrevious) {
       hasPrev = data.hasPrev;
+      if (isLoadPrevious && hasPrev != true) {
+        onlyInnerScroll = false;
+      }
     }
     if (page == 0 || !isLoadPrevious) {
-      if ((type == ContributeType.video
-              ? data.hasNext == false
-              : data.next == 0) ||
+      if ((isVideo ? data.hasNext == false : data.next == 0) ||
           data.item.isNullOrEmpty) {
         isEnd = true;
       }
     }
-    count.value = type == ContributeType.season
-        ? (data.item?.length ?? -1)
-        : (data.count ?? -1);
+    count = type == .season ? data.item?.length : data.count;
     if (page != 0) {
       if (loadingState.value case Success(:final response)) {
         data.item ??= <SpaceArchiveItem>[];
@@ -118,56 +141,59 @@ class MemberVideoCtr
       MemberHttp.spaceArchive(
         type: type,
         mid: mid,
-        aid: type == ContributeType.video
+        aid: isVideo
             ? isLoadPrevious
                   ? firstAid
                   : lastAid
             : null,
-        order: type == ContributeType.video ? order.value : null,
-        sort: type == ContributeType.video
+        order: isVideo ? order : null,
+        sort: isVideo
             ? isLoadPrevious
-                  ? 'asc'
+                  ? .asc
                   : null
-            : sort.value,
-        pn: type == ContributeType.charging ? page : null,
+            : sort,
+        pn: type == .charging ? page : null,
         next: next,
         seasonId: seasonId,
         seriesId: seriesId,
-        includeCursor: isLocating.value && page == 0,
+        includeCursor: isLocating && page == 0,
       );
 
   void queryBySort() {
     if (isLoading) return;
-    if (type == ContributeType.video) {
-      isLocating.value = false;
-      order.value = order.value == 'pubdate' ? 'click' : 'pubdate';
+    if (isVideo) {
+      setIsLocating(false);
+      order = order == .pubdate ? .click : .pubdate;
     } else {
-      sort.value = sort.value == 'desc' ? 'asc' : 'desc';
+      sort = sort == .desc ? .asc : .desc;
     }
     onReload();
   }
 
   Future<void> toViewPlayAll() async {
-    final episodicButton = this.episodicButton.value;
+    final episodicButton = this.episodicButton!;
     if (episodicButton.text == '继续播放' &&
         episodicButton.uri?.isNotEmpty == true) {
       final params = Uri.parse(episodicButton.uri!).queryParameters;
       String? oid = params['oid'];
       if (oid != null) {
         final bvid = IdUtils.av2bv(int.parse(oid));
-        final cid = await SearchHttp.ab2c(aid: oid, bvid: bvid);
+        final res = await SearchHttp.ab2cWithDimension(aid: oid, bvid: bvid);
+        final cid = res?.cid;
         if (cid != null) {
           PageUtils.toVideoPage(
             aid: int.parse(oid),
             bvid: bvid,
             cid: cid,
+            dimension: res!.dimension,
+            // title: res.title,
             extraArguments: {
               'sourceType': SourceType.archive,
               'mediaId': seasonId ?? seriesId ?? mid,
               'oid': oid,
               'favTitle':
                   '$username: ${title ?? episodicButton.text ?? '播放全部'}',
-              if (seriesId == null) 'count': count.value,
+              if (seriesId == null) 'count': ?count,
               if (seasonId != null || seriesId != null)
                 'mediaType': params['page_type'],
               'desc': params['desc'] == '1',
@@ -190,30 +216,32 @@ class MemberVideoCtr
           bool desc = seasonId != null ? false : true;
           desc =
               (seasonId != null || seriesId != null) &&
-                  (type == ContributeType.video
-                      ? order.value == 'click'
-                      : sort.value == 'asc')
+                  (isVideo ? order == .click : sort == .asc)
               ? !desc
               : desc;
+          bool isVertical = false;
+          if (element.uri case final uri?) {
+            isVertical = uri.isVerticalFromUri;
+          }
           PageUtils.toVideoPage(
             bvid: element.bvid,
             cid: element.cid!,
             cover: element.cover,
             title: element.title,
+            isVertical: isVertical,
             extraArguments: {
               'sourceType': SourceType.archive,
               'mediaId': seasonId ?? seriesId ?? mid,
               'oid': IdUtils.bv2av(element.bvid!),
               'favTitle':
                   '$username: ${title ?? episodicButton.text ?? '播放全部'}',
-              if (seriesId == null) 'count': count.value,
+              if (seriesId == null) 'count': ?count,
               if (seasonId != null || seriesId != null)
                 'mediaType': Uri.parse(
                   episodicButton.uri!,
                 ).queryParameters['page_type'],
               'desc': desc,
-              if (type == ContributeType.video)
-                'sortField': order.value == 'click' ? 2 : 1,
+              if (isVideo) 'sortField': order == .click ? 2 : 1,
             },
           );
           break;
@@ -225,7 +253,7 @@ class MemberVideoCtr
   @override
   Future<void> onReload() {
     reload = true;
-    isLocating.value = false;
+    setIsLocating(false);
     return super.onReload();
   }
 }

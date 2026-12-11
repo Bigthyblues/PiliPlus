@@ -1,10 +1,10 @@
 import 'package:PiliPlus/pages/later/child_view.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum LaterViewType {
   all(0, '全部'),
   // toView(1, '未看'),
-  unfinished(2, '未看完')
+  unfinished(2, '未看完'),
   // viewed(3, '已看完'),
   ;
 

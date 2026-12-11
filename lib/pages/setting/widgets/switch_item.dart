@@ -2,9 +2,8 @@ import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:flutter/material.dart' hide ListTile;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:material_ui/material_ui.dart' hide ListTile;
 
 class SetSwitchItem extends StatefulWidget {
   final String title;
@@ -17,8 +16,10 @@ class SetSwitchItem extends StatefulWidget {
   final void Function(BuildContext context)? onTap;
   final EdgeInsetsGeometry? contentPadding;
   final TextStyle? titleStyle;
+  final bool isSplit;
 
   const SetSwitchItem({
+    super.key,
     required this.title,
     this.subtitle,
     required this.setKey,
@@ -29,7 +30,7 @@ class SetSwitchItem extends StatefulWidget {
     this.onTap,
     this.contentPadding,
     this.titleStyle,
-    super.key,
+    this.isSplit = false,
   });
 
   @override
@@ -39,55 +40,41 @@ class SetSwitchItem extends StatefulWidget {
 class _SetSwitchItemState extends State<SetSwitchItem> {
   late bool val;
 
-  void setVal() {
-    if (widget.setKey == SettingBoxKey.appFontWeight) {
-      val = Pref.appFontWeight != -1;
-    } else {
-      val = GStorage.setting.get(
-        widget.setKey,
-        defaultValue: widget.defaultVal,
-      );
-    }
+  void _setVal() {
+    val = GStorage.setting.get(widget.setKey, defaultValue: widget.defaultVal);
   }
 
   @override
   void didUpdateWidget(SetSwitchItem oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.setKey != widget.setKey) {
-      setVal();
+      _setVal();
     }
   }
 
   @override
   void initState() {
     super.initState();
-    setVal();
+    _setVal();
   }
 
   Future<void> switchChange([bool? value]) async {
     val = value ?? !val;
 
-    if (widget.setKey == SettingBoxKey.badCertificateCallback && val) {
+    if (val && widget.setKey == SettingBoxKey.badCertificateCallback) {
       val = await showConfirmDialog(
         context: context,
-        title: '确定禁用 SSL 证书验证？',
-        content: '禁用容易受到中间人攻击',
+        title: const Text('确定禁用 SSL 证书验证？'),
+        content: const Text('禁用容易受到中间人攻击'),
       );
+      if (!val) return;
     }
 
-    if (widget.setKey == SettingBoxKey.appFontWeight) {
-      await GStorage.setting.put(SettingBoxKey.appFontWeight, val ? 4 : -1);
-    } else {
-      await GStorage.setting.put(widget.setKey, val);
-    }
+    await GStorage.setting.put(widget.setKey, val);
 
     widget.onChanged?.call(val);
-    if (widget.needReboot) {
-      SmartDialog.showToast('重启生效');
-    }
-    if (mounted) {
-      setState(() {});
-    }
+    if (widget.needReboot) SmartDialog.showToast('重启生效');
+    if (mounted) setState(() {});
   }
 
   @override
@@ -103,7 +90,17 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
     final subTitleStyle = theme.textTheme.labelMedium!.copyWith(
       color: theme.colorScheme.outline,
     );
-    return ListTile(
+
+    final switchBtn = Transform.scale(
+      scale: 0.8,
+      alignment: .centerRight,
+      child: Switch(
+        value: val,
+        onChanged: switchChange,
+      ),
+    );
+
+    Widget child(Widget? trailing) => ListTile(
       contentPadding: widget.contentPadding,
       enabled: widget.onTap == null ? true : val,
       onTap: widget.onTap == null ? switchChange : () => widget.onTap!(context),
@@ -112,14 +109,28 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
           ? Text(widget.subtitle!, style: subTitleStyle)
           : null,
       leading: widget.leading,
-      trailing: Transform.scale(
-        scale: 0.8,
-        alignment: .centerRight,
-        child: Switch(
-          value: val,
-          onChanged: switchChange,
-        ),
-      ),
+      trailing: trailing,
     );
+
+    if (widget.isSplit) {
+      return Row(
+        children: [
+          Expanded(child: child(null)),
+          SizedBox(
+            height: 25,
+            child: VerticalDivider(
+              width: 1,
+              color: theme.colorScheme.outline.withValues(alpha: .3),
+            ),
+          ),
+          Padding(
+            padding: const .only(left: 4, right: 24),
+            child: switchBtn,
+          ),
+        ],
+      );
+    }
+
+    return child(switchBtn);
   }
 }

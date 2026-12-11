@@ -1,7 +1,6 @@
 import 'dart:math' show max, min;
 
-import 'package:PiliPlus/models/common/video/audio_quality.dart';
-import 'package:PiliPlus/models/common/video/video_quality.dart';
+import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -22,7 +21,7 @@ class PlayUrlModel {
     this.seekType,
     this.dash,
     this.supportFormats,
-    this.lastPlayTime,
+    this._lastPlayTime = 0,
     this.lastPlayCid,
   });
 
@@ -42,11 +41,42 @@ class PlayUrlModel {
   List<Durl>? durl;
   List<FormatItem>? supportFormats;
   Volume? volume;
-  int? lastPlayTime;
+
+  late int _lastPlayTime;
+  int get lastPlayTime => _lastPlayTime;
+  set lastPlayTime(int? value) {
+    if (value != null && value > 0) {
+      _lastPlayTime = value;
+    } else {
+      _lastPlayTime = 0;
+    }
+  }
+
   int? lastPlayCid;
   String? curLanguage;
   Language? language;
   List<SegmentItemModel>? clipInfoList;
+
+  @pragma('vm:notify-debugger-on-exception')
+  int get missingVideoQualityBelowHighest {
+    int best = -1;
+    try {
+      final video = dash!.video!;
+      final available = video.availableVideoQualities;
+      final highest = video.first.id;
+
+      for (final item in supportFormats!) {
+        final quality = item.quality;
+        if (quality != null &&
+            best < quality &&
+            quality < highest &&
+            !available.contains(quality)) {
+          best = quality;
+        }
+      }
+    } catch (_) {}
+    return best;
+  }
 
   PlayUrlModel.fromJson(Map<String, dynamic> json) {
     from = json['from'];
@@ -63,11 +93,13 @@ class PlayUrlModel {
     videoCodecid = json['video_codecid'];
     seekParam = json['seek_param'];
     seekType = json['seek_type'];
-    dash = json['dash'] != null ? Dash.fromJson(json['dash']) : null;
-    durl = (json['durl'] as List?)?.map<Durl>((e) => Durl.fromJson(e)).toList();
     supportFormats = (json['support_formats'] as List?)
         ?.map<FormatItem>((e) => FormatItem.fromJson(e))
         .toList();
+    dash = json['dash'] != null
+        ? Dash.fromJson(json['dash'], supportFormats)
+        : null;
+    durl = (json['durl'] as List?)?.map<Durl>((e) => Durl.fromJson(e)).toList();
     volume = json['volume'] == null ? null : Volume.fromJson(json['volume']);
     lastPlayTime = json['last_play_time'];
     lastPlayCid = json['last_play_cid'];
@@ -114,14 +146,16 @@ class Language {
     support = json['support'];
     items =
         (json['items'] as List?)?.map((e) => LanguageItem.fromJson(e)).toList()
-          ?..sort((a, b) {
-            final aHasZh = a.lang?.contains('zh') ?? false;
-            final bHasZh = b.lang?.contains('zh') ?? false;
-            if (aHasZh != bHasZh) return aHasZh ? -1 : 1;
-            if (a.isAi != b.isAi) return a.isAi ? 1 : -1;
-            return 0;
-          });
+          ?..sort(_sort);
   }
+}
+
+int _sort(LanguageItem a, LanguageItem b) {
+  final aHasZh = a.lang?.contains('zh') ?? false;
+  final bHasZh = b.lang?.contains('zh') ?? false;
+  if (aHasZh != bHasZh) return aHasZh ? -1 : 1;
+  if (a.isAi != b.isAi) return a.isAi ? 1 : -1;
+  return 0;
 }
 
 class LanguageItem {
@@ -157,25 +191,21 @@ class Dash {
   List<VideoItem>? video;
   List<AudioItem>? audio;
 
-  Dash.fromJson(Map<String, dynamic> json) {
+  Dash.fromJson(Map<String, dynamic> json, List<FormatItem>? supportFormats) {
     duration = json['duration'];
     minBufferTime = json['minBufferTime'];
     video = (json['video'] as List?)
-        ?.map<VideoItem>((e) => VideoItem.fromJson(e))
+        ?.map<VideoItem>((e) => VideoItem.fromJson(e, supportFormats))
         .toList();
-    audio = (json['audio'] as List?)
-        ?.map<AudioItem>((e) => AudioItem.fromJson(e))
-        .toList();
-    if (json['dolby']?['audio'] case List list) {
-      (audio ??= <AudioItem>[]).insertAll(
-        0,
-        list.map((e) => AudioItem.fromJson(e)),
-      );
-    }
-    final flacAudio = json['flac']?['audio'];
-    if (flacAudio != null) {
-      (audio ??= <AudioItem>[]).insert(0, AudioItem.fromJson(flacAudio));
-    }
+    final audio = [
+      if (json['flac']?['audio'] case Map<String, dynamic> flac)
+        AudioItem.fromJson(flac),
+      if (json['dolby']?['audio'] case List list)
+        ...list.map((e) => AudioItem.fromJson(e)),
+      if (json['audio'] case List list)
+        ...list.map((e) => AudioItem.fromJson(e)),
+    ];
+    this.audio = audio.isEmpty ? null : audio;
   }
 }
 
@@ -217,7 +247,7 @@ class Durl {
 }
 
 abstract class BaseItem {
-  int? id;
+  late int id;
   String? baseUrl;
   List<String>? backupUrl;
   int? bandWidth;
@@ -232,7 +262,7 @@ abstract class BaseItem {
   int? codecid;
 
   BaseItem({
-    this.id,
+    required this.id,
     this.baseUrl,
     this.backupUrl,
     this.bandWidth,
@@ -274,7 +304,7 @@ class VideoItem extends BaseItem {
   late VideoQuality quality;
 
   VideoItem({
-    super.id,
+    required super.id,
     super.baseUrl,
     super.backupUrl,
     super.bandWidth,
@@ -290,19 +320,33 @@ class VideoItem extends BaseItem {
     required this.quality,
   });
 
-  VideoItem.fromJson(Map<String, dynamic> json) : super.fromJson(json) {
-    quality = VideoQuality.fromCode(json['id']);
+  VideoItem.fromJson(Map<String, dynamic> json, List<FormatItem>? formats)
+    : super.fromJson(json) {
+    quality = VideoQuality.fromFormat(json['id'], formats);
   }
 }
 
 class AudioItem extends BaseItem {
   late String quality;
 
-  AudioItem();
-
   AudioItem.fromJson(Map<String, dynamic> json) : super.fromJson(json) {
     quality = AudioQuality.fromCode(json['id']).desc;
   }
+}
+
+extension BaseItemExt<T extends BaseItem> on List<T> {
+  void merge(List<T>? other) {
+    if (other == null) return;
+    final keys = {for (final item in this) (item.id, item.codecid)};
+    for (final item in other) {
+      if (keys.add((item.id, item.codecid))) {
+        add(item);
+      }
+    }
+    sort((a, b) => b.id.compareTo(a.id));
+  }
+
+  Set<int> get availableVideoQualities => map((i) => i.id).toSet();
 }
 
 class FormatItem {
@@ -351,6 +395,10 @@ class Volume {
 
   // final MultiSceneArgs? multiSceneArgs;
 
+  // FFmpeg loudnorm 滤镜的标准有效范围（https://ffmpeg.org/ffmpeg-filters.html#loudnorm）
+  static const double minTpValue = -9.0;
+  static const double maxTpValue = 0.0;
+
   factory Volume.fromJson(Map<String, dynamic> json) {
     return Volume(
       measuredI: json["measured_i"] ?? 0,
@@ -364,16 +412,42 @@ class Volume {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+    'measured_i': measuredI,
+    'measured_lra': measuredLra,
+    'measured_tp': measuredTp,
+    'measured_threshold': measuredThreshold,
+    'target_offset': targetOffset,
+    'target_i': targetI,
+    'target_tp': targetTp,
+  };
+
+  static Volume? fromCache(dynamic json) {
+    if (json == null) return null;
+    try {
+      return .fromJson(json);
+    } catch (_) {}
+    return null;
+  }
+
   String format(Map<String, num> config) {
     final lra = max(config['lra'] ?? 11, measuredLra);
     num i = config['i'] ?? targetI;
-    final tp = min(config['tp'] ?? targetTp, measuredTp);
+    final tp = min(
+      config['tp'] ?? targetTp,
+      measuredTp,
+    ).clamp(minTpValue, maxTpValue);
     final offset = config['offset'] ?? targetOffset;
     num measuredI = this.measuredI;
     if (measuredI > 0) {
       i -= measuredI;
       measuredI = 0;
     }
+    num measuredThreshold = this.measuredThreshold;
+    if (measuredThreshold > 0) {
+      measuredThreshold = 0;
+    }
+
     return 'LRA=$lra:I=$i:TP=$tp:offset=$offset:linear=true:measured_I=$measuredI:measured_LRA=$measuredLra:measured_TP=$measuredTp:measured_thresh=$measuredThreshold';
   }
 

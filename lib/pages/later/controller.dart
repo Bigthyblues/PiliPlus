@@ -13,9 +13,9 @@ import 'package:PiliPlus/pages/later/base_controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 mixin BaseLaterController
     on
@@ -28,8 +28,8 @@ mixin BaseLaterController
   void onRemove() {
     showConfirmDialog(
       context: Get.context!,
-      content: '确认删除所选稍后再看吗？',
-      title: '提示',
+      title: const Text('提示'),
+      content: const Text('确认删除所选稍后再看吗？'),
       onConfirm: () async {
         final removeList = allChecked.toSet();
         SmartDialog.showLoading(msg: '请求中');
@@ -46,11 +46,7 @@ mixin BaseLaterController
   }
 
   // single
-  void toViewDel(
-    BuildContext context,
-    int index,
-    int? aid,
-  ) {
+  void toViewDel(BuildContext context, int index, int aid) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -67,7 +63,7 @@ mixin BaseLaterController
           TextButton(
             onPressed: () async {
               Get.back();
-              final res = await UserHttp.toViewDel(aids: aid.toString());
+              final res = await UserHttp.toViewDel(aids: aid);
               if (res.isSuccess) {
                 loadingState
                   ..value.data!.removeAt(index)
@@ -135,8 +131,8 @@ class LaterController extends MultiSelectController<LaterData, LaterItemModel>
     };
     showConfirmDialog(
       context: context,
-      title: '确认',
-      content: content,
+      title: const Text('确认'),
+      content: Text(content),
       onConfirm: () async {
         final res = await UserHttp.toViewClear(cleanType);
         if (res.isSuccess) {
@@ -148,7 +144,7 @@ class LaterController extends MultiSelectController<LaterData, LaterItemModel>
               Get.find<LaterController>(tag: item.type.toString()).onReload();
             } catch (_) {}
           }
-          SmartDialog.showToast('操作成功');
+          SmartDialog.showToast('已清空');
         } else {
           res.toast();
         }
@@ -170,6 +166,7 @@ class LaterController extends MultiSelectController<LaterData, LaterItemModel>
             cid: item.cid!,
             cover: item.pic,
             title: item.title,
+            dimension: item.dimension,
             extraArguments: {
               'sourceType': SourceType.watchLater,
               'count': baseCtr.counts[LaterViewType.all.index],

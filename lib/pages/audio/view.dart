@@ -1,24 +1,33 @@
 import 'dart:math' show min;
 
-import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/common/assets.dart';
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/image_viewer/hero.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
+import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/scroll_physics.dart'
+    show platformClampingPhysics;
+import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pb.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/pages/audio/controller.dart';
+import 'package:PiliPlus/pages/audio/volume_button.dart';
+import 'package:PiliPlus/pages/setting/models/play_settings.dart'
+    show showPlayerVolumeDialog;
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
+import 'package:PiliPlus/pages/video/widgets/header_control.dart'
+    show HeaderControlState;
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
-import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
-import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
@@ -27,10 +36,11 @@ import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/utils.dart';
-import 'package:flutter/material.dart' hide DraggableScrollableSheet;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+import 'package:material_ui/material_ui.dart' hide DraggableScrollableSheet;
 
 class AudioPage extends StatefulWidget {
   const AudioPage({super.key});
@@ -73,26 +83,29 @@ class _AudioPageState extends State<AudioPage> {
     AudioController(),
     tag: Utils.generateRandomString(8),
   );
+  late bool isPortrait;
+  late ColorScheme colorScheme;
+  late EdgeInsets padding;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _controller.didChangeDependencies(context);
+    colorScheme = ColorScheme.of(context);
+    isPortrait = MediaQuery.isPortraitOf(context);
+    padding = MediaQuery.viewPaddingOf(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
-    final isPortrait = MediaQuery.sizeOf(context).isPortrait;
-    final padding = MediaQuery.viewPaddingOf(context);
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
+    return SimpleScaffold(
       appBar: AppBar(
         actions: [
           if (_controller.isUgc && _controller.enableSponsorBlock)
             Obx(() {
               if (_controller.segmentProgressList.isNotEmpty) {
                 return IconButton(
+                  tooltip: '片段信息',
                   onPressed: _controller.showSBDetail,
                   icon: const Icon(MdiIcons.advertisements, size: 22),
                 );
@@ -194,14 +207,192 @@ class _AudioPageState extends State<AudioPage> {
         useSafeArea: true,
         isScrollControlled: true,
         constraints: BoxConstraints(
-          maxWidth: min(640, context.mediaQueryShortestSide),
+          maxWidth: min(640, MediaQuery.shortestSideOf(context)),
         ),
         builder: (context) {
-          final theme = Theme.of(context);
-          final colorScheme = theme.colorScheme;
+          final colorScheme = ColorScheme.of(context);
+          Widget child = CustomScrollView(
+            controller: scrollController,
+            physics: _controller.reachStart
+                ? null
+                : const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.paddingOf(context).bottom + 100,
+                ),
+                sliver: SliverList.builder(
+                  itemCount: playlist.length,
+                  itemBuilder: (_, index) {
+                    if (index == playlist.length - 1) {
+                      _controller.loadNext(context);
+                    }
+                    final isCurr = index == _controller.index;
+                    final item = playlist[index];
+                    if (item.parts.length > 1) {
+                      final subId = _controller.subId.firstOrNull;
+                      return ExpansionTile(
+                        dense: true,
+                        minTileHeight: 45,
+                        initiallyExpanded: isCurr,
+                        collapsedIconColor: isCurr ? colorScheme.primary : null,
+                        iconColor: isCurr ? null : colorScheme.onSurfaceVariant,
+                        title: Text(
+                          item.arc.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: isCurr
+                              ? TextStyle(
+                                  fontSize: 14,
+                                  color: colorScheme.primary,
+                                  fontWeight: FontWeight.bold,
+                                )
+                              : const TextStyle(fontSize: 14),
+                        ),
+                        trailing: isCurr
+                            ? null
+                            : iconButton(
+                                icon: const Icon(Icons.clear),
+                                onPressed: () {
+                                  if (index < _controller.index!) {
+                                    _controller.index -= 1;
+                                  }
+                                  playlist.removeAt(index);
+                                  (context as Element).markNeedsBuild();
+                                },
+                                iconColor: colorScheme.outline,
+                                size: 28,
+                                iconSize: 18,
+                              ),
+                        children: item.parts.map((e) {
+                          final isCurr = e.subId == subId;
+                          return ListTile(
+                            dense: true,
+                            minTileHeight: 45,
+                            contentPadding: const EdgeInsetsDirectional.only(
+                              start: 56.0,
+                              end: 24.0,
+                            ),
+                            onTap: () {
+                              Get.back();
+                              if (!isCurr) {
+                                _controller.playIndex(
+                                  index,
+                                  subId: [e.subId],
+                                );
+                              }
+                            },
+                            title: Text.rich(
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: isCurr
+                                  ? TextStyle(
+                                      fontSize: 14,
+                                      color: colorScheme.primary,
+                                      fontWeight: FontWeight.bold,
+                                    )
+                                  : TextStyle(
+                                      fontSize: 14,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                              TextSpan(
+                                children: [
+                                  if (isCurr) ...[
+                                    WidgetSpan(
+                                      alignment: .bottom,
+                                      child: Image.asset(
+                                        Assets.livingChart,
+                                        width: 16,
+                                        height: 16,
+                                        cacheWidth: 16.cacheSize(
+                                          context,
+                                        ),
+                                        color: colorScheme.primary,
+                                      ),
+                                    ),
+                                    const TextSpan(text: '  '),
+                                  ],
+                                  TextSpan(text: e.title),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      );
+                    }
+                    return ListTile(
+                      dense: true,
+                      minTileHeight: 45,
+                      onTap: () {
+                        Get.back();
+                        if (!isCurr) {
+                          _controller.playIndex(index);
+                        }
+                      },
+                      title: Text.rich(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: isCurr
+                            ? TextStyle(
+                                fontSize: 14,
+                                color: colorScheme.primary,
+                                fontWeight: FontWeight.bold,
+                              )
+                            : const TextStyle(fontSize: 14),
+                        TextSpan(
+                          children: [
+                            if (isCurr) ...[
+                              WidgetSpan(
+                                alignment: .bottom,
+                                child: Image.asset(
+                                  Assets.livingChart,
+                                  width: 16,
+                                  height: 16,
+                                  cacheWidth: 16.cacheSize(
+                                    context,
+                                  ),
+                                  color: colorScheme.primary,
+                                ),
+                              ),
+                              const TextSpan(text: '  '),
+                            ],
+                            TextSpan(
+                              text: item.arc.title,
+                            ),
+                          ],
+                        ),
+                      ),
+                      trailing: isCurr
+                          ? null
+                          : iconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                if (index < _controller.index!) {
+                                  _controller.index -= 1;
+                                }
+                                playlist.removeAt(index);
+                                (context as Element).markNeedsBuild();
+                              },
+                              iconColor: colorScheme.outline,
+                              size: 28,
+                              iconSize: 18,
+                            ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
+          if (!_controller.reachStart) {
+            child = refreshIndicator(
+              onRefresh: () => _controller.loadPrev(context),
+              isClampingScrollPhysics: true,
+              child: child,
+            );
+          }
           return FractionallySizedBox(
             heightFactor:
-                PlatformUtils.isMobile && !context.mediaQuerySize.isPortrait
+                PlatformUtils.isMobile && !MediaQuery.isPortraitOf(context)
                 ? 1.0
                 : 0.7,
             alignment: Alignment.bottomCenter,
@@ -209,7 +400,7 @@ class _AudioPageState extends State<AudioPage> {
               children: [
                 InkWell(
                   onTap: Get.back,
-                  borderRadius: StyleString.bottomSheetRadius,
+                  borderRadius: Style.bottomSheetRadius,
                   child: SizedBox(
                     height: 35,
                     child: Center(
@@ -218,9 +409,7 @@ class _AudioPageState extends State<AudioPage> {
                         height: 3,
                         decoration: BoxDecoration(
                           color: colorScheme.outline,
-                          borderRadius: const BorderRadius.all(
-                            Radius.circular(3),
-                          ),
+                          borderRadius: const .all(.circular(3)),
                         ),
                       ),
                     ),
@@ -228,202 +417,8 @@ class _AudioPageState extends State<AudioPage> {
                 ),
                 Expanded(
                   child: Material(
-                    type: MaterialType.transparency,
-                    child: Theme(
-                      data: theme.copyWith(
-                        dividerColor: Colors.transparent,
-                      ),
-                      child: refreshIndicator(
-                        onRefresh: () => _controller.loadPrev(context),
-                        child: CustomScrollView(
-                          controller: scrollController,
-                          physics: _controller.reachStart
-                              ? const ClampingScrollPhysics()
-                              : const AlwaysScrollableScrollPhysics(
-                                  parent: ClampingScrollPhysics(),
-                                ),
-                          slivers: [
-                            SliverPadding(
-                              padding: EdgeInsets.only(
-                                bottom:
-                                    MediaQuery.paddingOf(context).bottom + 100,
-                              ),
-                              sliver: SliverList.builder(
-                                itemCount: playlist.length,
-                                itemBuilder: (_, index) {
-                                  if (index == playlist.length - 1) {
-                                    _controller.loadNext(context);
-                                  }
-                                  final isCurr = index == _controller.index;
-                                  final item = playlist[index];
-                                  if (item.parts.length > 1) {
-                                    final subId = _controller.subId.firstOrNull;
-                                    return ExpansionTile(
-                                      dense: true,
-                                      minTileHeight: 45,
-                                      initiallyExpanded: isCurr,
-                                      collapsedIconColor: isCurr
-                                          ? colorScheme.primary
-                                          : null,
-                                      iconColor: isCurr
-                                          ? null
-                                          : colorScheme.onSurfaceVariant,
-                                      controlAffinity:
-                                          ListTileControlAffinity.leading,
-                                      title: Text(
-                                        item.arc.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: isCurr
-                                            ? TextStyle(
-                                                fontSize: 14,
-                                                color: colorScheme.primary,
-                                                fontWeight: FontWeight.bold,
-                                              )
-                                            : const TextStyle(fontSize: 14),
-                                      ),
-                                      trailing: isCurr
-                                          ? null
-                                          : iconButton(
-                                              icon: const Icon(Icons.clear),
-                                              onPressed: () {
-                                                if (index <
-                                                    _controller.index!) {
-                                                  _controller.index -= 1;
-                                                }
-                                                playlist.removeAt(index);
-                                                (context as Element)
-                                                    .markNeedsBuild();
-                                              },
-                                              iconColor: colorScheme.outline,
-                                              size: 28,
-                                              iconSize: 18,
-                                            ),
-                                      children: item.parts.map((e) {
-                                        final isCurr = e.subId == subId;
-                                        return ListTile(
-                                          dense: true,
-                                          minTileHeight: 45,
-                                          contentPadding:
-                                              const EdgeInsetsDirectional.only(
-                                                start: 56.0,
-                                                end: 24.0,
-                                              ),
-                                          onTap: () {
-                                            Get.back();
-                                            if (!isCurr) {
-                                              _controller.playIndex(
-                                                index,
-                                                subId: [e.subId],
-                                              );
-                                            }
-                                          },
-                                          title: Text.rich(
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: isCurr
-                                                ? TextStyle(
-                                                    fontSize: 14,
-                                                    color: colorScheme.primary,
-                                                    fontWeight: FontWeight.bold,
-                                                  )
-                                                : TextStyle(
-                                                    fontSize: 14,
-                                                    color: colorScheme
-                                                        .onSurfaceVariant,
-                                                  ),
-                                            TextSpan(
-                                              children: [
-                                                if (isCurr) ...[
-                                                  WidgetSpan(
-                                                    alignment: .bottom,
-                                                    child: Image.asset(
-                                                      'assets/images/live.gif',
-                                                      width: 16,
-                                                      height: 16,
-                                                      cacheWidth: 16.cacheSize(
-                                                        context,
-                                                      ),
-                                                      color:
-                                                          colorScheme.primary,
-                                                    ),
-                                                  ),
-                                                  const TextSpan(text: '  '),
-                                                ],
-                                                TextSpan(text: e.title),
-                                              ],
-                                            ),
-                                          ),
-                                        );
-                                      }).toList(),
-                                    );
-                                  }
-                                  return ListTile(
-                                    dense: true,
-                                    minTileHeight: 45,
-                                    onTap: () {
-                                      Get.back();
-                                      if (!isCurr) {
-                                        _controller.playIndex(index);
-                                      }
-                                    },
-                                    title: Text.rich(
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: isCurr
-                                          ? TextStyle(
-                                              fontSize: 14,
-                                              color: colorScheme.primary,
-                                              fontWeight: FontWeight.bold,
-                                            )
-                                          : const TextStyle(fontSize: 14),
-                                      TextSpan(
-                                        children: [
-                                          if (isCurr) ...[
-                                            WidgetSpan(
-                                              alignment: .bottom,
-                                              child: Image.asset(
-                                                'assets/images/live.gif',
-                                                width: 16,
-                                                height: 16,
-                                                cacheWidth: 16.cacheSize(
-                                                  context,
-                                                ),
-                                                color: colorScheme.primary,
-                                              ),
-                                            ),
-                                            const TextSpan(text: '  '),
-                                          ],
-                                          TextSpan(
-                                            text: item.arc.title,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    trailing: isCurr
-                                        ? null
-                                        : iconButton(
-                                            icon: const Icon(Icons.clear),
-                                            onPressed: () {
-                                              if (index < _controller.index!) {
-                                                _controller.index -= 1;
-                                              }
-                                              playlist.removeAt(index);
-                                              (context as Element)
-                                                  .markNeedsBuild();
-                                            },
-                                            iconColor: colorScheme.outline,
-                                            size: 28,
-                                            iconSize: 18,
-                                          ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    type: .transparency,
+                    child: child,
                   ),
                 ),
                 Divider(
@@ -461,7 +456,7 @@ class _AudioPageState extends State<AudioPage> {
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(
-        maxWidth: min(640, context.mediaQueryShortestSide),
+        maxWidth: min(640, MediaQuery.shortestSideOf(context)),
       ),
       builder: (context) {
         final colorScheme = ColorScheme.of(context);
@@ -471,7 +466,7 @@ class _AudioPageState extends State<AudioPage> {
           children: [
             InkWell(
               onTap: Get.back,
-              borderRadius: StyleString.bottomSheetRadius,
+              borderRadius: Style.bottomSheetRadius,
               child: SizedBox(
                 height: 35,
                 child: Center(
@@ -593,7 +588,7 @@ class _AudioPageState extends State<AudioPage> {
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(
-        maxWidth: min(640, context.mediaQueryShortestSide),
+        maxWidth: min(640, MediaQuery.shortestSideOf(context)),
       ),
       builder: (context) {
         final colorScheme = ColorScheme.of(context);
@@ -606,7 +601,7 @@ class _AudioPageState extends State<AudioPage> {
             children: [
               InkWell(
                 onTap: Get.back,
-                borderRadius: StyleString.bottomSheetRadius,
+                borderRadius: Style.bottomSheetRadius,
                 child: SizedBox(
                   height: 35,
                   child: Center(
@@ -623,28 +618,43 @@ class _AudioPageState extends State<AudioPage> {
                   ),
                 ),
               ),
-              // ListTile(
-              //   dense: true,
-              //   title: const Text(
-              //     '定时关闭',
-              //     style: TextStyle(fontSize: 14),
-              //   ),
-              //   onTap: () {
-              //     Get.back();
-              //     _controller.showTimerDialog();
-              //   },
-              // ),
               ListTile(
                 dense: true,
-                title: const Text(
-                  '举报',
-                  style: TextStyle(fontSize: 14),
-                ),
+                leading: const Icon(Icons.warning_amber_rounded, size: 20),
+                title: const Text('举报', style: TextStyle(fontSize: 14)),
                 onTap: () {
                   Get.back();
                   PageUtils.reportVideo(_controller.oid.toInt());
                 },
               ),
+              if (_controller.player case final player?) ...[
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.info_outline, size: 20),
+                  title: const Text('播放信息', style: TextStyle(fontSize: 14)),
+                  onTap: () {
+                    Get.back();
+                    HeaderControlState.showPlayerInfo(context, player: player);
+                  },
+                ),
+                if (PlatformUtils.isMobile)
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.volume_up, size: 20),
+                    title: Text(
+                      '播放器音量: ${player.getProperty('volume').subLength(3)}%',
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    onTap: () {
+                      Get.back();
+                      showPlayerVolumeDialog(
+                        context,
+                        () {},
+                        onChanged: player.setVolume,
+                      );
+                    },
+                  ),
+              ],
             ],
           ),
         );
@@ -728,7 +738,7 @@ class _AudioPageState extends State<AudioPage> {
             ActionItem(
               icon: const Icon(FontAwesomeIcons.circlePlay),
               onTap: () {
-                _controller.player?.pause();
+                _controller.onPause();
                 PageUtils.toVideoPage(
                   cid: audioItem.associatedItem.subId.first.toInt(),
                   aid: audioItem.associatedItem.oid.toInt(),
@@ -744,26 +754,25 @@ class _AudioPageState extends State<AudioPage> {
   }
 
   void _onDragStart(ThumbDragDetails details) {
-    // do nothing
+    _controller
+      ..position.value = details.seconds
+      ..isDragging = true;
   }
 
   void _onDragUpdate(ThumbDragDetails details) {
-    _controller
-      ..isDragging = true
-      ..position.value = details.timeStamp;
+    _controller.position.value = details.seconds;
   }
 
-  void _onSeek(Duration value) {
+  void _onSeek(int milliseconds) {
     _controller
-      ..player?.platform?.seek(value)
-      ..isDragging = false;
+      ..isDragging = false
+      ..onSeek(Duration(milliseconds: milliseconds));
   }
 
   Widget _buildProgressBar(ColorScheme colorScheme) {
     final primary = colorScheme.primary;
     final thumbGlowColor = primary.withAlpha(80);
-    final bufferedBarColor = primary.withValues(alpha: 0.4);
-    final baseBarColor = colorScheme.brightness.isDark
+    final baseBarColor = colorScheme.isDark
         ? const Color(0x33FFFFFF)
         : const Color(0x33999999);
     Widget child = Obx(
@@ -772,7 +781,7 @@ class _AudioPageState extends State<AudioPage> {
         total: _controller.duration.value,
         baseBarColor: baseBarColor,
         progressBarColor: primary,
-        bufferedBarColor: bufferedBarColor,
+        bufferedBarColor: Colors.transparent,
         thumbColor: primary,
         thumbGlowColor: thumbGlowColor,
         thumbGlowRadius: 0,
@@ -798,10 +807,19 @@ class _AudioPageState extends State<AudioPage> {
                     segments: _controller.segmentProgressList,
                   );
                 }
-                return const SizedBox();
+                return const SizedBox.shrink();
               },
             ),
           ),
+        ],
+      );
+    }
+    if (kDebugMode || PlatformUtils.isDesktop) {
+      child = Row(
+        spacing: 10,
+        children: [
+          Expanded(child: child),
+          VolumeButton(controller: _controller),
         ],
       );
     }
@@ -820,7 +838,7 @@ class _AudioPageState extends State<AudioPage> {
               final position = _controller.position.value;
               if (_controller.player != null) {
                 return Text(
-                  DurationUtils.formatDuration(position.inSeconds),
+                  DurationUtils.formatDuration(position),
                 );
               }
               return const SizedBox.shrink();
@@ -829,7 +847,7 @@ class _AudioPageState extends State<AudioPage> {
               final duration = _controller.duration.value;
               if (_controller.player != null) {
                 return Text(
-                  DurationUtils.formatDuration(duration.inSeconds),
+                  DurationUtils.formatDuration(duration),
                 );
               }
               return const SizedBox.shrink();
@@ -896,16 +914,17 @@ class _AudioPageState extends State<AudioPage> {
             Expanded(
               child: Center(
                 child: ListView(
-                  key: const PageStorageKey(_AudioPageState),
+                  padding: .zero,
                   shrinkWrap: true,
-                  physics: const ClampingScrollPhysics(),
+                  physics: platformClampingPhysics,
+                  key: const PageStorageKey(_AudioPageState),
                   children: [
                     Center(
                       child: GestureDetector(
                         onTap: () => PageUtils.imageView(
                           imgList: [SourceModel(url: cover)],
                         ),
-                        child: Hero(
+                        child: fromHero(
                           tag: cover,
                           child: NetworkImgLayer(
                             src: cover,
@@ -917,17 +936,16 @@ class _AudioPageState extends State<AudioPage> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    SelectableText(
+                    SelectionText(
                       audioItem.arc.title,
                       style: const TextStyle(height: 1.7, fontSize: 16),
-                      scrollPhysics: const NeverScrollableScrollPhysics(),
                     ),
                     const SizedBox(height: 12),
                     if (audioItem.owner.hasName()) ...[
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () {
-                          _controller.player?.pause();
+                          _controller.onPause();
                           Get.toNamed('/member?mid=${audioItem.owner.mid}');
                         },
                         child: Row(
@@ -983,10 +1001,7 @@ class _AudioPageState extends State<AudioPage> {
                     ),
                     if (audioItem.arc.hasDesc()) ...[
                       const SizedBox(height: 10),
-                      SelectableText(
-                        audioItem.arc.desc,
-                        scrollPhysics: const NeverScrollableScrollPhysics(),
-                      ),
+                      SelectionText(audioItem.arc.desc),
                     ],
                   ],
                 ),

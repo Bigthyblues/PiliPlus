@@ -6,8 +6,8 @@ import 'package:PiliPlus/models_new/space/space_cheese/item.dart';
 import 'package:PiliPlus/pages/fav/cheese/controller.dart';
 import 'package:PiliPlus/pages/member_cheese/widgets/item.dart';
 import 'package:PiliPlus/utils/grid.dart';
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class FavCheesePage extends StatefulWidget {
   const FavCheesePage({super.key});
@@ -66,7 +66,7 @@ class _FavCheesePageState extends State<FavCheesePage>
                     item: item,
                     onRemove: () => showConfirmDialog(
                       context: context,
-                      title: '确定取消收藏该课堂？',
+                      title: const Text('确定取消收藏该课堂？'),
                       onConfirm: () =>
                           _controller.onRemove(index, item.seasonId!),
                     ),

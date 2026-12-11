@@ -1,7 +1,7 @@
-import 'dart:convert';
+import 'dart:convert' show utf8;
 
 import 'package:PiliPlus/common/constants.dart';
-import 'package:crypto/crypto.dart';
+import 'package:crypto/crypto.dart' show md5;
 
 abstract final class AppSign {
   static void appSign(
@@ -35,11 +35,11 @@ abstract final class AppSign {
       assert(value != null, 'remove null value');
       result.write(separator);
       separator = '&';
-      result.write(Uri.encodeQueryComponent(key));
-      if (value != null && value.isNotEmpty) {
+      result.write(Uri.encodeComponent(key));
+      if (value != null) {
         result
           ..write('=')
-          ..write(Uri.encodeQueryComponent(value));
+          ..write(Uri.encodeComponent(value));
       }
     }
 

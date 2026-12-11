@@ -1,19 +1,21 @@
-import 'package:PiliPlus/common/widgets/custom_sliver_persistent_header_delegate.dart';
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
-import 'package:PiliPlus/common/widgets/scroll_physics.dart';
+import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/scroll_physics.dart'
+    show ReloadScrollPhysics;
+import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/member/contribute_type.dart';
 import 'package:PiliPlus/models_new/space/space_archive/item.dart';
+import 'package:PiliPlus/pages/common/fab_mixin.dart';
 import 'package:PiliPlus/pages/member/controller.dart';
 import 'package:PiliPlus/pages/member_video/controller.dart';
 import 'package:PiliPlus/pages/member_video/widgets/video_card_h_member_video.dart';
 import 'package:PiliPlus/utils/grid.dart';
-import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MemberVideo extends StatefulWidget {
   const MemberVideo({
@@ -40,25 +42,29 @@ class MemberVideo extends StatefulWidget {
 }
 
 class _MemberVideoState extends State<MemberVideo>
-    with AutomaticKeepAliveClientMixin, GridMixin {
+    with
+        AutomaticKeepAliveClientMixin,
+        GridMixin,
+        SingleTickerProviderStateMixin,
+        BaseFabMixin,
+        LazyFabMixin {
   @override
   bool get wantKeepAlive => true;
 
   late final MemberVideoCtr _controller;
-
-  int? _index;
-  late ExtendedNestedScrollController _scrollController;
 
   void _jumpToIndex(int index) {
     final scrollOffset = gridDelegate.layoutCache!
         .getGeometryForChildIndex(index)
         .scrollOffset;
     try {
-      _scrollController.nestedPositions
-          .elementAt(_index!)
-          .localJumpTo(scrollOffset);
+      final state = Get.find<MemberController>(
+        tag: widget.heroTag,
+      ).scrollKey.currentState;
+      if (state != null && state.mounted) {
+        state.innerNestedPositions.first.localJumpTo(scrollOffset);
+      }
     } catch (e) {
-      _scrollController.jumpTo(scrollOffset);
       if (kDebugMode) debugPrint('jump error: $e');
     }
   }
@@ -68,6 +74,7 @@ class _MemberVideoState extends State<MemberVideo>
     super.initState();
     _controller = Get.put(
       MemberVideoCtr(
+        heroTag: widget.heroTag,
         type: widget.type,
         mid: widget.mid,
         seasonId: widget.seasonId,
@@ -80,81 +87,119 @@ class _MemberVideoState extends State<MemberVideo>
     );
   }
 
+  Future<void> _loadPrevAndKeepPos() async {
+    assert(_controller.hasPrev! && _controller.isLoadPrevious);
+    final lastCount = _controller.loadingState.value.dataOrNull?.length;
+    await _controller.queryData();
+    if (mounted) {
+      final newCount = _controller.loadingState.value.dataOrNull?.length;
+      if (lastCount != null && newCount != null && newCount > lastCount) {
+        _jumpToIndex(newCount - lastCount);
+      }
+    }
+  }
+
+  Future<void> _onRefresh() {
+    if (_controller.isLoadPrevious) {
+      return _loadPrevAndKeepPos();
+    }
+    return _controller.onRefresh();
+  }
+
+  @override
+  Widget fabAnimWrapper({required Widget child}) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: onNotification,
+      child: child,
+    );
+  }
+
+  @override
+  bool onNotification(ScrollNotification notification) {
+    if (notification is UserScrollNotification) {
+      return super.onNotification(notification);
+    }
+    if (_controller.isLocating) {
+      if (notification is ScrollEndNotification &&
+          notification.metrics.pixels == 0) {
+        if (_controller.hasPrev == true && !_controller.isLoading) {
+          _controller
+            ..isLoadPrevious = true
+            ..refreshKey!.currentState?.show();
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
     final padding = MediaQuery.viewPaddingOf(context);
-    final child = refreshIndicator(
-      onRefresh: () async {
-        final count = _controller.loadingState.value.dataOrNull?.length;
-        await _controller.onRefresh();
-        if (_controller.isLocating.value && mounted) {
-          final newCount = _controller.loadingState.value.dataOrNull?.length;
-          if (count != null && newCount != null && newCount > count) {
-            SchedulerBinding.instance.addPostFrameCallback((_) {
-              _jumpToIndex(newCount - count);
-            });
-          }
-        }
-      },
-      child: CustomScrollView(
-        physics: ReloadScrollPhysics(controller: _controller),
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.only(bottom: padding.bottom + 100),
-            sliver: Obx(
-              () => _buildBody(theme, _controller.loadingState.value),
-            ),
+    Widget child = CustomScrollView(
+      physics: ReloadScrollPhysics(controller: _controller),
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.only(bottom: padding.bottom + 100),
+          sliver: Obx(
+            () => _buildBody(theme, _controller.loadingState.value),
           ),
-        ],
-      ),
+        ),
+      ],
     );
-    if (widget.type == ContributeType.video &&
-        _controller.fromViewAid?.isNotEmpty == true) {
-      if (_index == null) {
-        _scrollController =
-            PrimaryScrollController.of(this.context)
-                as ExtendedNestedScrollController;
-        _index = _scrollController.nestedPositions.length;
-      }
-      return Stack(
-        clipBehavior: Clip.none,
-        children: [
-          child,
-          Obx(
-            () => !_controller.isLocating.value
-                ? Positioned(
-                    right: kFloatingActionButtonMargin,
-                    bottom: kFloatingActionButtonMargin + padding.bottom,
+    if (_controller.isVideo && _controller.fromViewAid?.isNotEmpty == true) {
+      child = ScaffoldLayout(
+        body: fabAnimWrapper(child: child),
+        fab: Obx(
+          () => !_controller.isLocating
+              ? SlideTransition(
+                  position: fabAnimation,
+                  child: Padding(
+                    padding: .only(
+                      right: kFloatingActionButtonMargin,
+                      bottom: kFloatingActionButtonMargin + padding.bottom,
+                    ),
                     child: FloatingActionButton.extended(
                       onPressed: () {
                         final fromViewAid = _controller.fromViewAid;
-                        _controller.isLocating.value = true;
                         final locatedIndex =
                             _controller.loadingState.value.dataOrNull
-                                ?.indexWhere((i) => i.param == fromViewAid) ??
+                                ?.indexWhere(
+                                  (i) => i.param == fromViewAid,
+                                ) ??
                             -1;
                         if (locatedIndex == -1) {
                           _controller
+                            ..setIsLocating(true)
                             ..lastAid = fromViewAid
                             ..reload = true
                             ..page = 0
                             ..loadingState.value = LoadingState.loading()
                             ..queryData();
                         } else {
+                          _controller.setIsLocating(
+                            true,
+                            isOnlyInnerScroll: false,
+                          );
                           _jumpToIndex(locatedIndex);
                         }
                       },
                       label: const Text('定位至上次观看'),
                     ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ],
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
       );
     }
-    return child;
+    return refreshIndicator(
+      key: _controller.refreshKey,
+      isClampingScrollPhysics: true,
+      onRefresh: _onRefresh,
+      child: child,
+    );
   }
 
   @override
@@ -173,98 +218,11 @@ class _MemberVideoState extends State<MemberVideo>
         response != null && response.isNotEmpty
             ? SliverMainAxisGroup(
                 slivers: [
-                  SliverPersistentHeader(
-                    pinned: false,
-                    floating: true,
-                    delegate: CustomSliverPersistentHeaderDelegate(
-                      extent: 40,
-                      bgColor: theme.colorScheme.surface,
-                      child: SizedBox(
-                        height: 40,
-                        child: Row(
-                          children: [
-                            const SizedBox(width: 8),
-                            Padding(
-                              padding: const EdgeInsets.only(left: 6),
-                              child: Obx(
-                                () {
-                                  final count = _controller.count.value;
-                                  return Text(
-                                    count != -1 ? '共$count视频' : '',
-                                    style: const TextStyle(fontSize: 13),
-                                  );
-                                },
-                              ),
-                            ),
-                            Obx(
-                              () {
-                                final episodicButton =
-                                    _controller.episodicButton.value;
-                                return episodicButton.uri?.isNotEmpty == true
-                                    ? Container(
-                                        height: 35,
-                                        padding: EdgeInsets.only(
-                                          left: _controller.count.value != -1
-                                              ? 6
-                                              : 0,
-                                        ),
-                                        child: TextButton.icon(
-                                          onPressed: _controller.toViewPlayAll,
-                                          icon: Icon(
-                                            Icons.play_circle_outline_rounded,
-                                            size: 16,
-                                            color: theme.colorScheme.secondary,
-                                          ),
-                                          label: Text(
-                                            episodicButton.text ?? '播放全部',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color:
-                                                  theme.colorScheme.secondary,
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                    : const SizedBox.shrink();
-                              },
-                            ),
-                            const Spacer(),
-                            SizedBox(
-                              height: 35,
-                              child: TextButton.icon(
-                                onPressed: _controller.queryBySort,
-                                icon: Icon(
-                                  Icons.sort,
-                                  size: 16,
-                                  color: theme.colorScheme.secondary,
-                                ),
-                                label: Obx(
-                                  () => Text(
-                                    widget.type == ContributeType.video
-                                        ? _controller.order.value == 'pubdate'
-                                              ? '最新发布'
-                                              : '最多播放'
-                                        : _controller.sort.value == 'desc'
-                                        ? '默认'
-                                        : '倒序',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: theme.colorScheme.secondary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                  _buildHeader(theme),
                   SliverGrid.builder(
                     gridDelegate: gridDelegate,
                     itemBuilder: (context, index) {
-                      if (widget.type != ContributeType.season &&
+                      if (widget.type != .season &&
                           index == response.length - 1) {
                         _controller.onLoadMore();
                       }
@@ -283,5 +241,80 @@ class _MemberVideoState extends State<MemberVideo>
         onReload: _controller.onReload,
       ),
     };
+  }
+
+  Widget _buildHeader(ThemeData theme) {
+    return SliverFloatingHeaderWidget(
+      backgroundColor: theme.colorScheme.surface,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 2.5, 8, 2.5),
+        child: Row(
+          children: [
+            ?_buildCount(),
+            ?_buildEpisodeBtn(theme),
+            const Spacer(),
+            _buildSortBtn(theme),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget? _buildCount() {
+    final count = _controller.count;
+    if (count != null) {
+      return Text(
+        '共$count视频',
+        style: const TextStyle(fontSize: 13),
+      );
+    }
+    return null;
+  }
+
+  Widget? _buildEpisodeBtn(ThemeData theme) {
+    final episodicButton = _controller.episodicButton;
+    if (episodicButton?.uri?.isNotEmpty ?? false) {
+      return Padding(
+        padding: EdgeInsets.only(
+          left: _controller.count != null ? 6 : 0,
+        ),
+        child: TextButton.icon(
+          style: Style.buttonStyle,
+          onPressed: _controller.toViewPlayAll,
+          icon: Icon(
+            Icons.play_circle_outline_rounded,
+            size: 16,
+            color: theme.colorScheme.secondary,
+          ),
+          label: Text(
+            episodicButton?.text ?? '播放全部',
+            style: TextStyle(
+              fontSize: 13,
+              color: theme.colorScheme.secondary,
+            ),
+          ),
+        ),
+      );
+    }
+    return null;
+  }
+
+  Widget _buildSortBtn(ThemeData theme) {
+    return TextButton.icon(
+      style: Style.buttonStyle,
+      onPressed: _controller.queryBySort,
+      icon: Icon(
+        Icons.sort,
+        size: 16,
+        color: theme.colorScheme.secondary,
+      ),
+      label: Text(
+        _controller.isVideo ? _controller.order.label : _controller.sort.label,
+        style: TextStyle(
+          fontSize: 13,
+          color: theme.colorScheme.secondary,
+        ),
+      ),
+    );
   }
 }

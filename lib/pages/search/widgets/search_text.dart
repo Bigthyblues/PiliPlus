@@ -1,5 +1,5 @@
 import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SearchText extends StatelessWidget {
   final String text;
@@ -9,8 +9,11 @@ class SearchText extends StatelessWidget {
   final Color? bgColor;
   final Color? textColor;
   final TextAlign? textAlign;
-  final EdgeInsetsGeometry? padding;
   final double? height;
+  final EdgeInsets padding;
+  final BorderRadius borderRadius;
+  final int? maxLines;
+  final TextOverflow? overflow;
 
   const SearchText({
     super.key,
@@ -21,30 +24,33 @@ class SearchText extends StatelessWidget {
     this.bgColor,
     this.textColor,
     this.textAlign,
-    this.padding,
     this.height,
+    this.padding = const .symmetric(horizontal: 11, vertical: 5),
+    this.borderRadius = const .all(.circular(6)),
+    this.maxLines,
+    this.overflow,
   });
 
   @override
   Widget build(BuildContext context) {
-    late final colorScheme = Theme.of(context).colorScheme;
+    late final colorScheme = ColorScheme.of(context);
     final hasLongPress = onLongPress != null;
     return Material(
       color: bgColor ?? colorScheme.onInverseSurface,
-      borderRadius: const BorderRadius.all(Radius.circular(6)),
+      borderRadius: borderRadius,
       child: InkWell(
         onTap: () => onTap?.call(text),
         onLongPress: hasLongPress ? () => onLongPress!(text) : null,
         onSecondaryTap: hasLongPress && !PlatformUtils.isMobile
             ? () => onLongPress!(text)
             : null,
-        borderRadius: const BorderRadius.all(Radius.circular(6)),
+        borderRadius: borderRadius,
         child: Padding(
-          padding:
-              padding ??
-              const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          padding: padding,
           child: Text(
             text,
+            maxLines: maxLines,
+            overflow: overflow,
             textAlign: textAlign,
             style: TextStyle(
               fontSize: fontSize,

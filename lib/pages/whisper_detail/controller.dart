@@ -12,18 +12,18 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:fixnum/fixnum.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class WhisperDetailController extends CommonListController<RspSessionMsg, Msg> {
   late final account = Accounts.main;
 
-  final int talkerId = Get.arguments['talkerId'];
-  final String name = Get.arguments['name'];
-  final String face = Get.arguments['face'];
-  final int? mid = Get.arguments['mid'];
-  final bool isLive = Get.arguments['isLive'] ?? false;
+  late final int talkerId;
+  late final String name;
+  late final String face;
+  late final int? mid;
+  late final bool isLive;
 
   Int64? msgSeqno;
 
@@ -33,6 +33,12 @@ class WhisperDetailController extends CommonListController<RspSessionMsg, Msg> {
   @override
   void onInit() {
     super.onInit();
+    final args = Get.arguments;
+    talkerId = args['talkerId'];
+    name = args['name'];
+    face = args['face'];
+    mid = args['mid'];
+    isLive = args['isLive'] ?? false;
     queryData();
   }
 
@@ -48,6 +54,7 @@ class WhisperDetailController extends CommonListController<RspSessionMsg, Msg> {
       } else {
         ackSessionMsg(msgs.last.msgSeqno.toInt());
       }
+      msgs.removeWhere((e) => e.msgType == MsgType.EN_MSG_TYPE_DRAW_BACK.value);
       eInfos ??= <EmotionInfo>[];
       eInfos!.addAll(response.response.eInfos);
     }
@@ -70,9 +77,33 @@ class WhisperDetailController extends CommonListController<RspSessionMsg, Msg> {
     String? message,
     Map? picMsg,
     required VoidCallback onClearText,
-    int? msgType,
+    MsgType? msgType,
     int? index,
   }) async {
+    // debug
+    // if (loadingState.value case Success(:final response)) {
+    //   final list = List.of(response ?? <Msg>[])
+    //     ..insert(
+    //       0,
+    //       Msg.create()..mergeFromProto3Json({
+    //         "senderUid": "${account.mid}",
+    //         "receiverType": 1,
+    //         "receiverId": "$mid",
+    //         "msgType": msgType,
+    //         "content": jsonEncode({"content": message}),
+    //         "msgSeqno": "1",
+    //         "timestamp": "${DateTime.now().millisecondsSinceEpoch ~/ 1000}",
+    //         "atUids": ["0"],
+    //         "msgKey": "2",
+    //         "msgSource": msgType,
+    //       }),
+    //     );
+    //   loadingState.value = Success(list);
+    // }
+    // onClearText();
+    // scrollController.jumpToTop();
+    // SmartDialog.showToast('发送成功');
+    // return;
     assert((message != null) ^ (picMsg != null));
     if (_isSending) return;
     _isSending = true;
@@ -85,14 +116,15 @@ class WhisperDetailController extends CommonListController<RspSessionMsg, Msg> {
     final res = await ImGrpc.sendMsg(
       senderUid: account.mid,
       receiverId: mid!,
-      content: msgType == 5
+      content: msgType == .EN_MSG_TYPE_DRAW_BACK
           ? message!
           : jsonEncode(picMsg ?? {"content": message!}),
-      msgType: MsgType.values[msgType ?? (picMsg != null ? 2 : 1)],
+      msgType:
+          msgType ?? (picMsg != null ? .EN_MSG_TYPE_PIC : .EN_MSG_TYPE_TEXT),
     );
     SmartDialog.dismiss();
     if (res.isSuccess) {
-      if (msgType == 5) {
+      if (msgType == .EN_MSG_TYPE_DRAW_BACK) {
         loadingState
           ..value.data![index!].msgStatus = 1
           ..refresh();

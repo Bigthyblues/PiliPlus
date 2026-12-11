@@ -1,5 +1,4 @@
 import 'package:PiliPlus/models/model_video.dart';
-import 'package:PiliPlus/utils/content_filter.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
 abstract final class RecommendFilter {
@@ -14,14 +13,8 @@ abstract final class RecommendFilter {
   );
   static bool enableFilter = rcmdRegExp.pattern.isNotEmpty;
 
-  /// The web and app recommendation APIs expose the same charging badge with
-  /// different shapes. Check the explicit payment object first, then only the
-  /// known badge fields so ordinary titles containing “充电” are not hidden.
-  static bool isChargingJson(Map<String, dynamic> json) {
-    return ContentFilter.isCharging(json);
-  }
-
-  static bool filter(BaseVideoItemModel videoItem) {
+  // (web/app)rcmd
+  static bool filterWithExempt(BaseVideoItemModel videoItem) {
     //由于相关视频中没有已关注标签，只能视为非关注视频
     if (videoItem.isFollowed && exemptFilterForFollowed) {
       return false;
@@ -29,6 +22,7 @@ abstract final class RecommendFilter {
     return filterAll(videoItem);
   }
 
+  /// hot/rank/[filterAll]
   static bool filterLikeRatio(int? like, int? view) {
     if (view != null) {
       return (view > -1 && view < minPlayForRcmd) ||
@@ -39,13 +33,19 @@ abstract final class RecommendFilter {
     return false;
   }
 
+  /// hot/rank/[filterAll]
   static bool filterTitle(String title) {
     return (enableFilter && rcmdRegExp.hasMatch(title));
   }
 
+  /// [filterAll]
+  static bool filterDuration(int duration) {
+    return duration > 0 && duration < minDurationForRcmd;
+  }
+
+  /// related/[filterWithExempt]
   static bool filterAll(BaseVideoItemModel videoItem) {
-    return (videoItem.duration > 0 &&
-            videoItem.duration < minDurationForRcmd) ||
+    return filterDuration(videoItem.duration) ||
         filterLikeRatio(videoItem.stat.like, videoItem.stat.view) ||
         filterTitle(videoItem.title);
   }

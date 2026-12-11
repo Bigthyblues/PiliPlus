@@ -1,4 +1,4 @@
-import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
@@ -16,8 +16,8 @@ import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 // 收藏视频卡片 - 水平布局
 class FavVideoCardH extends StatelessWidget {
@@ -34,11 +34,38 @@ class FavVideoCardH extends StatelessWidget {
 
   bool get isSort => ctr == null;
 
+  void _onTap() {
+    // 0/4/16/...: 正常；9: up自己删除；1: 其他原因删除
+    if (const [1, 9].contains(item.attr)) {
+      Get.toNamed('/member?mid=${item.upper?.mid}');
+      return;
+    }
+
+    switch (item.type) {
+      case 12:
+        AudioPage.toAudioPage(
+          oid: item.id!,
+          itemType: 3,
+          from: PlaylistSource.AUDIO_CARD,
+        );
+        break;
+      case 24:
+        PageUtils.viewPgc(
+          seasonId: item.ogv!.seasonId,
+          epId: item.id,
+        );
+        break;
+      default:
+        ctr!.onViewFav(item, index);
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isOwner = !isSort && ctr!.isOwner;
     late final enableMultiSelect = ctr?.enableMultiSelect.value ?? false;
-    final theme = Theme.of(context);
+    final colorScheme = ColorScheme.of(context);
 
     final onLongPress = isSort || enableMultiSelect
         ? null
@@ -61,43 +88,19 @@ class FavVideoCardH extends StatelessWidget {
             ? null
             : enableMultiSelect
             ? () => ctr!.onSelect(item)
-            : () {
-                if (!const [0, 16].contains(item.attr)) {
-                  Get.toNamed('/member?mid=${item.upper?.mid}');
-                  return;
-                }
-
-                switch (item.type) {
-                  case 12:
-                    AudioPage.toAudioPage(
-                      oid: item.id!,
-                      itemType: 3,
-                      from: PlaylistSource.AUDIO_CARD,
-                    );
-                    break;
-                  case 24:
-                    PageUtils.viewPgc(
-                      seasonId: item.ogv!.seasonId,
-                      epId: item.id,
-                    );
-                    break;
-                  default:
-                    ctr!.onViewFav(item, index);
-                    break;
-                }
-              },
+            : _onTap,
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: StyleString.safeSpace,
+            horizontal: Style.safeSpace,
             vertical: 5,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AspectRatio(
-                aspectRatio: StyleString.aspectRatio,
+                aspectRatio: Style.aspectRatio,
                 child: LayoutBuilder(
                   builder: (context, boxConstraints) {
                     double maxWidth = boxConstraints.maxWidth;
@@ -134,7 +137,7 @@ class FavVideoCardH extends StatelessWidget {
                         if (!isSort)
                           Positioned.fill(
                             child: selectMask(
-                              theme,
+                              colorScheme,
                               item.checked,
                             ),
                           ),
@@ -144,7 +147,7 @@ class FavVideoCardH extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              content(context, theme, isOwner),
+              content(context, colorScheme, isOwner),
             ],
           ),
         ),
@@ -152,7 +155,7 @@ class FavVideoCardH extends StatelessWidget {
     );
   }
 
-  Widget content(BuildContext context, ThemeData theme, isOwner) {
+  Widget content(BuildContext context, ColorScheme colorScheme, bool isOwner) {
     return Expanded(
       child: Stack(
         clipBehavior: Clip.none,
@@ -177,7 +180,7 @@ class FavVideoCardH extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
-                    color: theme.colorScheme.outline,
+                    color: colorScheme.outline,
                   ),
                 ),
               const Spacer(),
@@ -188,7 +191,7 @@ class FavVideoCardH extends StatelessWidget {
                 style: TextStyle(
                   height: 1,
                   fontSize: 12,
-                  color: theme.colorScheme.outline,
+                  color: colorScheme.outline,
                 ),
               ),
               if (item.type != 24)
@@ -214,7 +217,7 @@ class FavVideoCardH extends StatelessWidget {
               child: iconButton(
                 icon: const Icon(Icons.clear),
                 tooltip: '取消收藏',
-                iconColor: theme.colorScheme.outline,
+                iconColor: colorScheme.outline,
                 onPressed: () => showDialog(
                   context: context,
                   builder: (context) => AlertDialog(
@@ -225,7 +228,7 @@ class FavVideoCardH extends StatelessWidget {
                         onPressed: Get.back,
                         child: Text(
                           '取消',
-                          style: TextStyle(color: theme.colorScheme.outline),
+                          style: TextStyle(color: colorScheme.outline),
                         ),
                       ),
                       TextButton(
