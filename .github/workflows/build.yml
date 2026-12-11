@@ -108,7 +108,10 @@ jobs:
               run: lib/scripts/build.ps1 android
 
             - name: Test fork filters
-              run: flutter test --no-pub test/utils
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev
+                  flutter test --no-pub test/utils
 
             - name: Flutter Build Release Apk
               if: ${{ github.event_name == 'workflow_dispatch' }}
