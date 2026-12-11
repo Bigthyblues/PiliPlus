@@ -120,8 +120,8 @@ class VideoCardV extends StatelessWidget {
                             PBadge(
                               bottom: 6,
                               right: 7,
-                              size: PBadgeSize.small,
-                              type: PBadgeType.gray,
+                              size: .small,
+                              type: .gray,
                               text:
                                   '$partLabel${DurationUtils.formatDuration(videoItem.duration)}',
                             ),
@@ -175,8 +175,8 @@ class VideoCardV extends StatelessWidget {
                   PBadge(
                     text: paidLabel,
                     isStack: false,
-                    size: PBadgeSize.small,
-                    type: PBadgeType.error,
+                    size: .small,
+                    type: .error,
                     fontSize: 9,
                   ),
                 if (videoItem.goto == 'bangumi')
