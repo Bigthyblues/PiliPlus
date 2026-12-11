@@ -11,5 +11,18 @@ abstract final class HttpString {
   static const String accountBaseUrl = 'https://account.bilibili.com';
   static const String mallBaseUrl = 'https://mall.bilibili.com';
 
-  static const String sponsorBlockBaseUrl = 'https://www.bsbsb.top';
+  // Listed at https://nkbe.top/bilisponsorblock/servers.v4.json.
+  static const String sponsorBlockBaseUrl = 'https://bsb.958008.xyz';
+
+  static String resolveSponsorBlockServer(String? value) {
+    final address = value?.trim().replaceFirst(RegExp(r'/+$'), '') ?? '';
+    return switch (address.toLowerCase()) {
+      '' ||
+      'https://www.bsbsb.top' ||
+      'https://bsbsb.top' ||
+      'http://www.bsbsb.top' ||
+      'http://bsbsb.top' => sponsorBlockBaseUrl,
+      _ => address,
+    };
+  }
 }

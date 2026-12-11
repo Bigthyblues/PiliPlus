@@ -28,7 +28,7 @@ class SponsorBlockPage extends StatefulWidget {
 }
 
 class _SponsorBlockPageState extends State<SponsorBlockPage> {
-  final _url = 'https://github.com/hanydd/BilibiliSponsorBlock';
+  final _url = 'https://github.com/BilibiliSponsorBlock/plugin';
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
@@ -312,6 +312,18 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
     TextStyle subTitleStyle,
   ) => Builder(
     builder: (context) {
+      void updateServer(String address) {
+        Get.back();
+        _blockServer = HttpString.resolveSponsorBlockServer(address);
+        setting.put(SettingBoxKey.blockServer, _blockServer);
+        Request.accountManager.blockServer = _blockServer;
+        _serverStatus.value = null;
+        _userInfo.value = LoadingState.loading();
+        _checkServerStatus();
+        _getUserInfo();
+        (context as Element).markNeedsBuild();
+      }
+
       return ListTile(
         dense: true,
         onTap: () {
@@ -327,13 +339,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () {
-                    Get.back();
-                    _blockServer = HttpString.sponsorBlockBaseUrl;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    Request.accountManager.blockServer = _blockServer;
-                    (context as Element).markNeedsBuild();
-                  },
+                  onPressed: () => updateServer(HttpString.sponsorBlockBaseUrl),
                   child: const Text('重置'),
                 ),
                 TextButton(
@@ -346,15 +352,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () {
-                    Get.back();
-                    _blockServer = _textController.text;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    Request.accountManager.blockServer = _blockServer;
-                    _checkServerStatus();
-                    _getUserInfo();
-                    (context as Element).markNeedsBuild();
-                  },
+                  onPressed: () => updateServer(_textController.text),
                   child: const Text('确定'),
                 ),
               ],
