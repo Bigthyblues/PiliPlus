@@ -1,4 +1,3 @@
-import 'package:PiliPlus/common/widgets/video_card/access_badge.dart';
 import 'package:PiliPlus/http/video_access_lookup.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/models_new/history/list.dart';
@@ -28,22 +27,17 @@ void main() {
     tester,
   ) async {
     VideoAccessLookup.remember('BVtest', const VideoAccess(charging: true));
+    final item = HistoryItemModel.fromJson({
+      'is_fav': 1,
+      'history': {'business': 'archive', 'bvid': 'BVtest', 'epid': 42},
+    });
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Center(
           child: SizedBox(
             width: 160,
             height: 100,
-            child: Stack(
-              children: [
-                AccessBadge(
-                  key: ValueKey('cover'),
-                  access: VideoAccess(clip: true),
-                  bvid: 'BVtest',
-                  fallback: Text('已收藏'),
-                ),
-              ],
-            ),
+            child: Stack(children: [?item.label]),
           ),
         ),
       ),

@@ -107,11 +107,13 @@ class SearchVideoController
 
   bool canContinue = false;
 
+  Future<LoadingState<SearchVideoData>> fetchVideoPage() => super.customGetData();
+
   @override
   Future<LoadingState<SearchVideoData>> customGetData() async {
     canContinue = false;
     for (var skipped = 0; ; skipped++) {
-      final res = await super.customGetData();
+      final res = await fetchVideoPage();
       if (res is! Success<SearchVideoData> || isClosed) return res;
       final data = res.response;
       data.list?.removeWhere(_exclude);

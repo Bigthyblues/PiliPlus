@@ -1,12 +1,14 @@
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
+import 'package:PiliPlus/common/widgets/video_card/access_badge.dart';
 import 'package:PiliPlus/models_new/history/history.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart';
 import 'package:PiliPlus/utils/content_filter.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:material_ui/material_ui.dart'
-    show ColorScheme, Widget, Positioned;
+    show ColorScheme, ObjectKey, Widget, Positioned;
 
 class HistoryItemModel with MultiSelectData {
   final VideoAccess access;
@@ -29,7 +31,28 @@ class HistoryItemModel with MultiSelectData {
   String? tagName;
   int? liveStatus;
 
-  Widget? get label => isFav == 1
+  // Shared by history, history search and the preview on the profile tab.
+  Widget? get label {
+    if (history.business != 'archive' && access.label == null) {
+      return _ordinaryLabel;
+    }
+    final bvid = history.bvid;
+    final aid = history.oid;
+    return AccessBadge(
+      key: ObjectKey(this),
+      access: access,
+      bvid: history.business != 'archive'
+          ? null
+          : bvid != null && bvid.isNotEmpty
+          ? bvid
+          : aid != null && aid > 0
+          ? IdUtils.av2bv(aid)
+          : null,
+      fallback: _ordinaryLabel,
+    );
+  }
+
+  Widget? get _ordinaryLabel => isFav == 1
       ? const PBadge(text: '已收藏', top: 6.0, right: 6.0, type: .gray)
       : badge?.isNotEmpty == true
       ? PBadge(
