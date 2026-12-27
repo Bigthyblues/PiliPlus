@@ -27,11 +27,58 @@ void main() {
 
   test('English terms remain separate and case insensitive', () {
     expect(
-      SearchResultFilter.matchScore(
-        'Flutter State Management',
-        ['A flutter state tutorial'],
-      ),
+      SearchResultFilter.matchScore('Flutter State Management', [
+        'A flutter state tutorial',
+      ]),
       2,
     );
   });
+
+  test('rejects non-video types and disguised live links before parsing', () {
+    for (final type in [
+      'live_room',
+      'live',
+      'media_ft',
+      'media_bangumi',
+      'article',
+      'bili_user',
+      'activity',
+      'esports',
+      'ad',
+    ]) {
+      expect(SearchResultFilter.isVideo({'type': type, 'aid': 23}), isFalse);
+    }
+    expect(
+      SearchResultFilter.isVideo({
+        'type': 'video',
+        'aid': 23,
+        'arcurl': '//live.bilibili.com/23',
+      }),
+      isFalse,
+    );
+    expect(
+      SearchResultFilter.isVideo({
+        'type': 'video',
+        'aid': 23,
+        'arcurl': '//www.bilibili.com/video/BVabc',
+      }),
+      isTrue,
+    );
+    expect(
+      SearchResultFilter.isVideo({'type': 'video', 'aid': 23, 'is_ad': true}),
+      isFalse,
+    );
+    expect(SearchResultFilter.isVideo({'type': 'ketang', 'aid': 23}), isTrue);
+  });
+
+  test(
+    'zero matches are distinguishable from tags, author and embedded HTML',
+    () {
+      expect(SearchResultFilter.matchScore('AI', ['daily mail']), 0);
+      expect(SearchResultFilter.matchScore('ＰＩＬＩ', ['<em>Pili</em> 教程']), 1);
+      expect(SearchResultFilter.matchScore('手绘动画', ['今天吃什么', '厨房', 'up']), 0);
+      expect(SearchResultFilter.matchScore('节奏', [null, '节奏游戏']), 1);
+      expect(SearchResultFilter.matchScore('🐈', ['猫']), greaterThan(0));
+    },
+  );
 }

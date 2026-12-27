@@ -52,6 +52,7 @@ class RcmdVideoItemAppModel extends BaseRcmdVideoItemModel {
         ? ThreePoint.fromJson(json['three_point_v2'])
         : null;
     desc = json['desc'];
+    access = VideoAccess.fromJson(json);
     paidLabel = ContentFilter.paidLabel(json);
   }
 }

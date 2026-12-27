@@ -137,23 +137,24 @@ abstract final class Pref {
     if (list == null || list.length != SegmentType.values.length) {
       return SegmentType.values.map((i) => i.color).toList();
     }
-    return SegmentType.values.map(
-      (item) {
-        final String e = list[item.index];
-        final color = e.isNotEmpty ? int.tryParse('FF$e', radix: 16) : null;
-        return color != null ? Color(color) : item.color;
-      },
-    ).toList();
+    return SegmentType.values.map((item) {
+      final String e = list[item.index];
+      final color = e.isNotEmpty ? int.tryParse('FF$e', radix: 16) : null;
+      return color != null ? Color(color) : item.color;
+    }).toList();
   }
 
   static bool get hideCheeseSearchResults =>
       _setting.get(SettingBoxKey.hideCheeseSearchResults, defaultValue: true);
 
+  static bool get hidePgcClips =>
+      _setting.get(SettingBoxKey.hidePgcClips, defaultValue: false);
+
   static bool get hideChargingVideos =>
       _setting.get(SettingBoxKey.hideChargingVideos, defaultValue: false);
 
   static bool get strictSearchResults =>
-      _setting.get(SettingBoxKey.strictSearchResults, defaultValue: false);
+      _setting.get(SettingBoxKey.strictSearchResults, defaultValue: true);
 
   static bool get hidePaidVideos =>
       _setting.get(SettingBoxKey.hidePaidVideos, defaultValue: false);

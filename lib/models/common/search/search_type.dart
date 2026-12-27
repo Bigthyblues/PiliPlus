@@ -3,7 +3,7 @@ import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/models/common/enum_with_label.dart';
 
 enum SearchType implements EnumWithLabel {
-  all('综合', api: Api.searchAll),
+  all('视频', api: Api.searchAll),
   // 番剧：media_bangumi,
   media_bangumi('番剧'),
   // 影视：media_ft
@@ -21,8 +21,7 @@ enum SearchType implements EnumWithLabel {
   // 专栏：article
   article('专栏'),
   // 视频：video
-  video('视频'),
-  ;
+  video('视频');
 
   // 相簿：photo
   // photo

@@ -70,6 +70,19 @@ class RcmdController extends CommonListController with RefreshImplMixin {
     return queryData();
   }
 
+  void removeVideo(Object item) {
+    if (isClosed) return;
+    final list = loadingState.value.dataOrNull;
+    if (list is! List) return;
+    final index = list.indexOf(item);
+    if (index < 0) return;
+    if (lastRefreshAt != null && index < lastRefreshAt!) {
+      lastRefreshAt = lastRefreshAt! - 1;
+    }
+    list.removeAt(index);
+    loadingState.refresh();
+  }
+
   void toTopAndRefresh() {
     scrollController.jumpToTop();
     showRefresh();

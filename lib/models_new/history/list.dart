@@ -2,12 +2,14 @@ import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
 import 'package:PiliPlus/models_new/history/history.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart';
+import 'package:PiliPlus/utils/content_filter.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:material_ui/material_ui.dart'
     show ColorScheme, Widget, Positioned;
 
 class HistoryItemModel with MultiSelectData {
+  final VideoAccess access;
   String? title;
   String? cover;
   List<String>? covers;
@@ -28,12 +30,7 @@ class HistoryItemModel with MultiSelectData {
   int? liveStatus;
 
   Widget? get label => isFav == 1
-      ? const PBadge(
-          text: '已收藏',
-          top: 6.0,
-          right: 6.0,
-          type: .gray,
-        )
+      ? const PBadge(text: '已收藏', top: 6.0, right: 6.0, type: .gray)
       : badge?.isNotEmpty == true
       ? PBadge(
           text: badge,
@@ -81,6 +78,7 @@ class HistoryItemModel with MultiSelectData {
   }
 
   HistoryItemModel({
+    this.access = const VideoAccess(),
     this.title,
     this.cover,
     this.covers,
@@ -102,6 +100,7 @@ class HistoryItemModel with MultiSelectData {
 
   factory HistoryItemModel.fromJson(Map<String, dynamic> json) =>
       HistoryItemModel(
+        access: VideoAccess.fromJson(json),
         title: json['title'] as String?,
         cover: json['cover'] as String?,
         covers: (json['covers'] as List?)?.fromCast(),
@@ -114,7 +113,7 @@ class HistoryItemModel with MultiSelectData {
         authorMid: json['author_mid'] as int?,
         viewAt: json['view_at'] as int?,
         progress: json['progress'] as int?,
-        badge: json['badge'] as String?,
+        badge: ContentFilter.badgeText({'badge': json['badge']}),
         showTitle: json['show_title'] as String?,
         duration: json['duration'] as int?,
         isFav: json['is_fav'] as int?,

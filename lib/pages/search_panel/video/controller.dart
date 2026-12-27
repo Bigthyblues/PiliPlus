@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/video_access_lookup.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
@@ -8,6 +9,8 @@ import 'package:PiliPlus/pages/search_panel/controller.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/search_result_filter.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -70,6 +73,84 @@ class SearchVideoController
     DateTime now = DateTime.now();
     pubBeginDate = DateTime(now.year, now.month, 1, 0, 0, 0);
     pubEndDate = DateTime(now.year, now.month, now.day, 23, 59, 59);
+  }
+
+  bool _exclude(SearchVideoItemModel item) {
+    if (item.access
+        .merge(VideoAccessLookup.cached(item.bvid))
+        .hiddenBy(
+          hideClips: Pref.hidePgcClips,
+          hideCharging: Pref.hideChargingVideos,
+        ))
+      return true;
+    if (Pref.hidePaidVideos && item.paidLabel != null) return true;
+    if (Pref.hideCheeseSearchResults &&
+        SearchResultFilter.isCheese(
+          type: item.type,
+          url: item.arcurl,
+          tag: item.tag,
+        ))
+      return true;
+    if (!Pref.strictSearchResults ||
+        keyword == item.aid?.toString() ||
+        keyword.toLowerCase() == item.bvid?.toLowerCase() ||
+        keyword.toLowerCase() == 'av${item.aid}')
+      return false;
+    return SearchResultFilter.matchScore(keyword, [
+          item.title,
+          item.desc,
+          item.tag,
+          item.owner.name,
+        ]) ==
+        0;
+  }
+
+  bool canContinue = false;
+
+  @override
+  Future<LoadingState<SearchVideoData>> customGetData() async {
+    canContinue = false;
+    for (var skipped = 0; ; skipped++) {
+      final res = await super.customGetData();
+      if (res is! Success<SearchVideoData> || isClosed) return res;
+      final data = res.response;
+      data.list?.removeWhere(_exclude);
+      isEnd =
+          data.rawCount == 0 ||
+          (data.numPages != null && page >= data.numPages!);
+      if (isEnd || data.list?.isNotEmpty == true) return res;
+      // Don't let a fully filtered page terminate pagination or cause an
+      // unbounded burst of requests. Offer a manual continuation after 3.
+      page++;
+      if (skipped == 2) {
+        canContinue = true;
+        return res;
+      }
+    }
+  }
+
+  @override
+  bool get endIfNullOrEmpty => !canContinue;
+
+  @override
+  bool get hasFooter => true;
+
+  Future<void> continueSearch() async {
+    if (isLoading) return;
+    if (loadingState.value.dataOrNull?.isNotEmpty == true) {
+      await onLoadMore();
+    } else {
+      loadingState.value = LoadingState.loading();
+      await queryData();
+    }
+  }
+
+  void removeVideo(SearchVideoItemModel item) {
+    if (isClosed) return;
+    final list = loadingState.value.dataOrNull;
+    if (list == null || !list.remove(item)) return;
+    if (list.isEmpty && !isEnd) canContinue = true;
+    loadingState.refresh();
   }
 
   @override

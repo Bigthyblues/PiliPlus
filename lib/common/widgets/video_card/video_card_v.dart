@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
+import 'package:PiliPlus/common/widgets/video_card/access_badge.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/home/rcmd/result.dart';
@@ -24,11 +25,7 @@ class VideoCardV extends StatelessWidget {
   final BaseRcmdVideoItemModel videoItem;
   final VoidCallback? onRemove;
 
-  const VideoCardV({
-    super.key,
-    required this.videoItem,
-    this.onRemove,
-  });
+  const VideoCardV({super.key, required this.videoItem, this.onRemove});
 
   Future<void> onPushDetail() async {
     switch (videoItem.goto) {
@@ -107,13 +104,20 @@ class VideoCardV extends StatelessWidget {
                         borderRadius: const .vertical(top: .circular(12)),
                       ),
                     ),
+                    AccessBadge(
+                      key: ObjectKey(videoItem),
+                      access: videoItem.access,
+                      bvid: videoItem.goto == 'av' ? videoItem.bvid : null,
+                      onHidden: onRemove,
+                    ),
                     if (videoItem.duration > 0)
                       PBadge(
                         bottom: 6,
                         right: 7,
                         size: .small,
                         type: .gray,
-                        text: '$partLabel${DurationUtils.formatDuration(videoItem.duration)}',
+                        text:
+                            '$partLabel${DurationUtils.formatDuration(videoItem.duration)}',
                       ),
                   ],
                 ),

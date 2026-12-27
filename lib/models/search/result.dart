@@ -10,28 +10,31 @@ import 'package:PiliPlus/utils/em.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/parse_int.dart';
+import 'package:PiliPlus/utils/search_result_filter.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 
 abstract class SearchNumData<T> {
-  SearchNumData({
-    this.numResults,
-    this.list,
-  });
+  SearchNumData({this.numResults, this.list});
 
   int? numResults;
   List<T>? list;
 }
 
 class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
-  SearchVideoData({
-    super.numResults,
-    super.list,
-  });
+  SearchVideoData({super.numResults, super.list});
+
+  int rawCount = 0;
+  int? numPages;
 
   SearchVideoData.fromJson(Map<String, dynamic> json) {
     numResults = (json['numResults'] as num?)?.toInt();
-    list = (json['result'] as List?)
-        ?.whereNotBlocked((e) => e['mid'])
+    final rows = json['result'] as List? ?? const [];
+    rawCount = rows.length;
+    numPages = (json['numPages'] as num?)?.toInt();
+    list = rows
+        .whereType<Map<String, dynamic>>()
+        .where(SearchResultFilter.isVideo)
+        .whereNotBlocked((e) => e['mid'])
         .map((e) => SearchVideoItemModel.fromJson(e))
         .toList();
   }
@@ -48,7 +51,9 @@ class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
         switch (item['result_type']) {
           case 'video':
             list = (item['data'] as List?)
-                ?.whereNotBlocked((e) => e['mid'])
+                ?.whereType<Map<String, dynamic>>()
+                .where(SearchResultFilter.isVideo)
+                .whereNotBlocked((e) => e['mid'])
                 .map((e) => SearchVideoItemModel.fromJson(e))
                 .toList();
           case 'bili_user':
@@ -190,7 +195,7 @@ class SearchVideoItemModel extends HorizontalVideoModel {
   String? tag;
   int? ctime;
   String? type;
-  bool isCharging = false;
+  late final VideoAccess access;
   String? paidLabel;
 
   @override
@@ -199,7 +204,7 @@ class SearchVideoItemModel extends HorizontalVideoModel {
   SearchVideoItemModel.fromJson(Map<String, dynamic> json) {
     id = json['id'];
     arcurl = json['arcurl'];
-    aid = json['aid'];
+    aid = safeToInt(json['aid']);
     bvid = json['bvid'];
     titleList = Em.regTitle(json['title']);
     title = titleList!.map((i) => i.text).join();
@@ -207,16 +212,18 @@ class SearchVideoItemModel extends HorizontalVideoModel {
     cover = json['pic'];
     pubdate = json['pubdate'];
     ctime = json['senddate'];
-    duration = DurationUtils.parseDuration(json['duration']);
+    duration = json['duration'] is int
+        ? json['duration']
+        : DurationUtils.parseDuration(json['duration']);
     videos = (json['videos'] as num?)?.toInt();
     tag = json['tag'];
     owner = SearchOwner.fromJson(json);
     stat = SearchStat.fromJson(json);
-    isCharging = ContentFilter.isCharging(json);
+    access = VideoAccess.fromJson(json);
     paidLabel = ContentFilter.paidLabel(json);
     type = json['type'] as String?;
     switch (type) {
-      case 'ketang':
+      case 'ketang' || 'cheese':
         badge = '课堂';
         isPugv = true;
       case 'live_room':
@@ -228,7 +235,7 @@ class SearchVideoItemModel extends HorizontalVideoModel {
           badge = '合作';
         }
     }
-    badge = isCharging ? '充电专属' : paidLabel ?? badge;
+    badge = paidLabel ?? badge;
   }
 }
 

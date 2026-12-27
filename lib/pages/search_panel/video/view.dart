@@ -109,23 +109,38 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
     );
   }
 
+  Widget _continueButton() => SliverToBoxAdapter(
+    child: Center(
+      child: TextButton(
+        onPressed: controller.continueSearch,
+        child: const Text('本批结果已过滤，继续搜索'),
+      ),
+    ),
+  );
+
+  @override
+  Widget buildEmpty() =>
+      controller.canContinue ? _continueButton() : super.buildEmpty();
+
   @override
   Widget buildList(List<SearchVideoItemModel> list) {
-    return SliverGrid.builder(
+    final grid = SliverGrid.builder(
       gridDelegate: gridDelegate,
       itemBuilder: (context, index) {
-        if (index == list.length - 1) {
+        if (index == list.length - 1 && !controller.canContinue) {
           controller.onLoadMore();
         }
+        final item = list[index];
         return VideoCardH(
-          videoItem: list[index],
-          onRemove: () => controller.loadingState
-            ..value.data!.removeAt(index)
-            ..refresh(),
+          videoItem: item,
+          onRemove: () => controller.removeVideo(item),
         );
       },
       itemCount: list.length,
     );
+    return controller.canContinue
+        ? SliverMainAxisGroup(slivers: [grid, _continueButton()])
+        : grid;
   }
 
   @override

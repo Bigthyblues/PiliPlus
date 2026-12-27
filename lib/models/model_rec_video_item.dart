@@ -10,6 +10,7 @@ abstract class BaseRcmdVideoItemModel extends BaseVideoItemModel {
   // app推荐专属
   int? param;
   String? pgcBadge;
+  late final VideoAccess access;
   String? paidLabel;
 }
 
@@ -32,6 +33,7 @@ class RcmdVideoItemModel extends BaseRcmdVideoItemModel {
     //     ? RcmdReason.fromJson(json["rcmd_reason"])
     //     : RcmdReason(content: '');
     rcmdReason = json["rcmd_reason"]?['content'];
+    access = VideoAccess.fromJson(json);
     paidLabel = ContentFilter.paidLabel(json);
   }
 

@@ -1,3 +1,56 @@
+class VideoAccess {
+  const VideoAccess({this.clip = false, this.charging = false});
+
+  final bool clip;
+  final bool charging;
+
+  String? get label =>
+      clip ? (charging ? '切片 · 充电专属' : '切片') : (charging ? '充电专属' : null);
+
+  bool hiddenBy({required bool hideClips, required bool hideCharging}) =>
+      (hideClips && clip) || (hideCharging && charging);
+
+  VideoAccess merge(VideoAccess? other) => other == null
+      ? this
+      : VideoAccess(
+          clip: clip || other.clip,
+          charging: charging || other.charging,
+        );
+
+  factory VideoAccess.fromJson(Map<String, dynamic> json) {
+    final history = json['history'];
+    // Native PGC history and recommendation cards are full episodes.
+    final nativePgc =
+        (history is Map && history['business'] == 'pgc') ||
+        const {
+          'bangumi',
+          'pgc',
+          'ogv',
+        }.contains(json['card_goto'] ?? json['goto']);
+    var access = VideoAccess(
+      clip: !nativePgc && ContentFilter.isClip(json),
+      charging: ContentFilter.isCharging(json),
+    );
+    for (final key in const [
+      'history',
+      'archive',
+      'rights',
+      'player_args',
+      'args',
+    ]) {
+      if (json[key] case final Map<String, dynamic> metadata) {
+        access = access.merge(
+          VideoAccess(
+            clip: !nativePgc && ContentFilter.isClip(metadata),
+            charging: ContentFilter.isCharging(metadata),
+          ),
+        );
+      }
+    }
+    return access;
+  }
+}
+
 abstract final class ContentFilter {
   static const _badgeKeys = {
     'badge',
@@ -8,6 +61,11 @@ abstract final class ContentFilter {
     'business_info',
     'rcmd_reason',
     'badgepay',
+    'badges',
+    'badge_info',
+    'pgc_label',
+    'cover_badge_style_2',
+    'top_rcmd_reason',
   };
 
   static String? _badgeText(Object? value) {
@@ -42,12 +100,50 @@ abstract final class ContentFilter {
     if (_isEnabled(json['is_charging_pay']) ||
         _isEnabled(json['is_charge_video']) ||
         _isEnabled(json['is_charging_arc']) ||
-        _isEnabled(json['is_pay']) ||
+        _isEnabled(json['is_upower_exclusive']) ||
         _isEnabled(json['elec_arc_type'])) {
       return true;
     }
-    return _matchingBadge(json, (text) => text.contains('充电专属')) != null;
+    return _matchingBadge(
+          json,
+          (text) => text.contains('充电专属') || text.contains('充电专享'),
+        ) !=
+        null;
   }
+
+  static final _pgcPath = RegExp(
+    r'^/(?:bangumi/(?:play|media)|pgc/(?:play|season))/',
+    caseSensitive: false,
+  );
+
+  static bool _pgcTarget(Object? value) {
+    if (value is! String || value.isEmpty) return false;
+    final uri = Uri.tryParse(value);
+    if (uri == null) return false;
+    if (uri.scheme == 'bilibili') {
+      return const {'bangumi', 'pgc', 'ogv'}.contains(uri.host);
+    }
+    if (uri.host.isNotEmpty &&
+        uri.host != 'bilibili.com' &&
+        !uri.host.endsWith('.bilibili.com'))
+      return false;
+    return _pgcPath.hasMatch(uri.path) ||
+        (uri.host == 'bangumi.bilibili.com' && uri.path.startsWith('/anime/'));
+  }
+
+  static bool isClip(Map<String, dynamic> json) =>
+      _isEnabled(json['is_pgc']) ||
+      _isEnabled(json['is_ogv']) ||
+      _isEnabled(json['is_pgc_redirect']) ||
+      (json['business'] == 'archive' &&
+          (int.tryParse('${json['epid']}') ?? 0) > 0) ||
+      const [
+        'redirect_url',
+        'jump_url',
+        'arcurl',
+        'uri',
+        'url',
+      ].any((key) => _pgcTarget(json[key]));
 
   static String? paidLabel(Map<String, dynamic> json) {
     final pgcLabel = json['pgc_label'];

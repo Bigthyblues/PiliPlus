@@ -8,6 +8,7 @@ import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/video_access_lookup.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/home/rcmd/result.dart';
@@ -110,8 +111,17 @@ abstract final class VideoHttp {
       (Pref.hideChargingVideos && ContentFilter.isCharging(item)) ||
       (Pref.hidePaidVideos && ContentFilter.isPaid(item));
 
+  static bool _hideRecommendation(Map<String, dynamic> item) =>
+      VideoAccess.fromJson(item)
+          .merge(VideoAccessLookup.cached(item['bvid']))
+          .hiddenBy(
+            hideClips: Pref.hidePgcClips,
+            hideCharging: Pref.hideChargingVideos,
+          ) ||
+      (Pref.hidePaidVideos && ContentFilter.isPaid(item));
+
   static bool _filterWebRcmd(dynamic i) {
-    if (i['goto'] != 'av' || _hidePaidContent(i)) return true;
+    if (i['goto'] != 'av' || _hideRecommendation(i)) return true;
     if (i['owner'] != null &&
         GlobalData().blackMids.contains(i['owner']['mid'])) {
       return true;
@@ -120,7 +130,7 @@ abstract final class VideoHttp {
   }
 
   static bool _filterAppRcmd(dynamic i) {
-    if (_hidePaidContent(i)) return true;
+    if (_hideRecommendation(i)) return true;
     if (i['card_goto'] == 'ad_av' ||
         i['card_goto'] == 'ad_web_s' ||
         i['ad_info'] != null ||
@@ -389,7 +399,9 @@ abstract final class VideoHttp {
       queryParameters: await WbiSign.makSign({'bvid': bvid}),
     );
     if (res.data['code'] == 0) {
-      return Success(VideoDetailData.fromJson(res.data['data']));
+      final data = res.data['data'];
+      VideoAccessLookup.remember(bvid, VideoAccess.fromJson(data));
+      return Success(VideoDetailData.fromJson(data));
     } else {
       return Error(res.data['message']);
     }

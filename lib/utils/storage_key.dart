@@ -133,6 +133,7 @@ abstract final class SettingBoxKey {
       fastForBackwardDuration = 'fastForBackwardDuration',
       recordSearchHistory = 'recordSearchHistory',
       hideCheeseSearchResults = 'hideCheeseSearchResults',
+      hidePgcClips = 'hidePgcClips',
       hideChargingVideos = 'hideChargingVideos',
       strictSearchResults = 'strictSearchResults',
       hidePaidVideos = 'hidePaidVideos',

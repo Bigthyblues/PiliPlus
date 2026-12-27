@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/select_mask.dart';
+import 'package:PiliPlus/common/widgets/video_card/access_badge.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/models_new/history/list.dart';
@@ -70,7 +71,17 @@ class HistoryItem extends StatelessWidget {
                             ? item.cover
                             : item.covers?.firstOrNull ?? '',
                       ),
-                      ?item.label,
+                      AccessBadge(
+                        key: ObjectKey(item),
+                        access: item.access,
+                        bvid: business == 'archive'
+                            ? item.history.bvid ??
+                                  (item.history.oid == null
+                                      ? null
+                                      : IdUtils.av2bv(item.history.oid!))
+                            : null,
+                        fallback: item.label,
+                      ),
                       if (hasDuration)
                         ...item.progressIndicator(theme.colorScheme),
                       Positioned.fill(

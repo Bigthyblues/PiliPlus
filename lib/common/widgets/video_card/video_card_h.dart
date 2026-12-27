@@ -4,9 +4,11 @@ import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
+import 'package:PiliPlus/common/widgets/video_card/access_badge.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/horizontal_video_model.dart';
+import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
@@ -66,7 +68,24 @@ class VideoCardH extends StatelessWidget {
                         height: 100,
                         src: videoItem.cover,
                       ),
-                      if (videoItem.badge case final badge?)
+                      if (videoItem case final SearchVideoItemModel item)
+                        AccessBadge(
+                          key: ObjectKey(item),
+                          access: item.access,
+                          bvid: item.isPugv == true ? null : item.bvid,
+                          onHidden: onRemove,
+                          fallback: item.badge == null
+                              ? null
+                              : PBadge(
+                                  text: item.badge,
+                                  top: 6,
+                                  right: 6,
+                                  type: item.paidLabel == null
+                                      ? .primary
+                                      : .error,
+                                ),
+                        )
+                      else if (videoItem.badge case final badge?)
                         PBadge(
                           text: badge,
                           top: 6.0,

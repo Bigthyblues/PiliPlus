@@ -197,18 +197,25 @@ List<SettingsModel> get extraSettings => [
     defaultVal: true,
   ),
   const SwitchModel(
+    title: '隐藏番剧和影视切片',
+    subtitle: '在搜索和首页推荐中隐藏跳转到番剧、电影或纪录片的引流视频。历史记录只标记',
+    leading: Icon(Icons.content_cut_outlined),
+    setKey: SettingBoxKey.hidePgcClips,
+    defaultVal: false,
+  ),
+  const SwitchModel(
     title: '隐藏充电专属视频',
-    subtitle: '开启后会屏蔽首页推荐等视频列表中的充电专属内容',
+    subtitle: '在搜索、首页推荐、热门和相关视频中隐藏充电专属内容。历史记录只标记',
     leading: Icon(Icons.electric_bolt_outlined),
     setKey: SettingBoxKey.hideChargingVideos,
     defaultVal: false,
   ),
   const SwitchModel(
     title: '严格匹配搜索结果',
-    subtitle: '优先显示命中更多搜索词的内容，未命中项保留在后方',
+    subtitle: '过滤标题、标签、简介和 UP 主均未命中关键词的视频，保留所选排序',
     leading: Icon(Icons.manage_search_outlined),
     setKey: SettingBoxKey.strictSearchResults,
-    defaultVal: false,
+    defaultVal: true,
   ),
   const SwitchModel(
     title: '隐藏付费/会员视频',
